@@ -12,7 +12,7 @@ import java.io.IOException
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
-private const val SAMPLE_RATE = 16_000
+internal const val SAMPLE_RATE = 16_000
 private const val BYTES_PER_SECOND = SAMPLE_RATE * 2
 
 /** The longest recording, as docs/user/voice-input.md gives it. */
@@ -24,8 +24,11 @@ private const val LIMIT_BYTES = 5 * 60 * BYTES_PER_SECOND
  */
 internal class VoiceRecorder(private val file: File, private val listener: Listener) {
   interface Listener {
-    /** A tenth of a second was captured; [peak] is its loudest sample, from 0 to 1. */
-    fun onAudio(seconds: Int, peak: Float)
+    /**
+     * A tenth of a second was captured: the first [count] bytes of [audio], which is used again
+     * afterwards. [peak] is its loudest sample, from 0 to 1.
+     */
+    fun onAudio(audio: ByteArray, count: Int, seconds: Int, peak: Float)
 
     /** The microphone is released; [silent] means nothing was heard at all. */
     fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending)
@@ -51,6 +54,8 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       } catch (error: IllegalStateException) {
         interrupted(error)
       } catch (error: IllegalArgumentException) {
+        interrupted(error)
+      } catch (error: UnsupportedOperationException) {
         interrupted(error)
       }
       val savedBytes = file.length()
@@ -79,13 +84,18 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       AudioFormat.CHANNEL_IN_MONO,
       AudioFormat.ENCODING_PCM_16BIT
     )
-    val microphone = AudioRecord(
-      MediaRecorder.AudioSource.VOICE_RECOGNITION,
-      SAMPLE_RATE,
-      AudioFormat.CHANNEL_IN_MONO,
-      AudioFormat.ENCODING_PCM_16BIT,
-      maxOf(minimum, BYTES_PER_SECOND)
-    )
+    val format = AudioFormat.Builder()
+      .setSampleRate(SAMPLE_RATE)
+      .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+      .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+      .build()
+    val microphone = AudioRecord.Builder()
+      .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+      .setAudioFormat(format)
+      .setBufferSizeInBytes(maxOf(minimum, BYTES_PER_SECOND))
+      // Keeps the microphone ours if a recognizer opens it instead of reading what LiveWords sends.
+      .setPrivacySensitive(true)
+      .build()
     try {
       microphone.startRecording()
       check(microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -128,7 +138,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       output.write(buffer, 0, count)
       total += count
       loudest = maxOf(loudest, peak)
-      listener.onAudio((total / BYTES_PER_SECOND).toInt(), peak)
+      listener.onAudio(buffer, count, (total / BYTES_PER_SECOND).toInt(), peak)
     }
   }
 }
