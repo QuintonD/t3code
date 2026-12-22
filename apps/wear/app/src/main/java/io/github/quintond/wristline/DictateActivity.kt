@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import io.github.quintond.wristline.VoiceRecorder.Ending
 import java.io.File
 
 private const val ASKING_PERMISSION = "askingPermission"
+private const val NOTHING_HEARD = "nothingHeard"
 
 /**
  * Listens from the moment it opens until Android stops it, then saves. On Wear OS 6 and later an
@@ -40,6 +42,8 @@ class DictateActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // By default Back only hides a screen that the launcher opened, and gives no leave hint.
+    onBackPressedDispatcher.addCallback(this) { finish() }
     setContent {
       WristlineTheme {
         DictationScreen(
@@ -55,6 +59,7 @@ class DictateActivity : ComponentActivity() {
     when {
       savedInstanceState == null -> listen()
       savedInstanceState.getBoolean(ASKING_PERMISSION) -> askingPermission = true
+      savedInstanceState.getBoolean(NOTHING_HEARD) -> state = DictationState.NothingHeard
       else -> state = DictationState.Saved(Ending.INTERRUPTED)
     }
   }
@@ -62,6 +67,8 @@ class DictateActivity : ComponentActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putBoolean(ASKING_PERMISSION, askingPermission)
+    val nothingHeard = state == DictationState.NothingHeard || state == DictationState.Failed
+    outState.putBoolean(NOTHING_HEARD, nothingHeard)
   }
 
   /** The button was pressed again while this screen is open. */
@@ -80,17 +87,18 @@ class DictateActivity : ComponentActivity() {
     leaving = true
   }
 
-  /** A call that covers this screen gives no leave hint, so the screen stays to say what happened. */
+  /**
+   * A call that covers this screen gives no leave hint. The screen then stays to say how the
+   * recording ended, unless it was saved as asked.
+   */
   override fun onStop() {
     super.onStop()
     listenAgain = false
-    val current = recorder
-    if (current != null && !leaving && !isFinishing) {
-      current.stop(Ending.INTERRUPTED)
-    } else {
-      current?.stop()
-      if (!askingPermission) finish()
-    }
+    val covered = !leaving && !isFinishing
+    recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
+    val nothingToTell =
+      state == DictationState.Saved(Ending.STOPPED) || state == DictationState.MicrophoneNeeded
+    if ((!covered || nothingToTell) && !askingPermission) finish()
   }
 
   private fun listen() {
