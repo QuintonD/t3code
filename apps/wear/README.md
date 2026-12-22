@@ -1,0 +1,21 @@
+# Wristline
+
+An unofficial Wear OS client for T3 Code, maintained by QuintonD. It is not affiliated with or
+endorsed by T3 Tools, Inc.
+
+So far it records: open **Dictate** and it is already listening. Stopping, leaving the screen,
+losing the app or reaching the 5-minute limit keeps what was said, as 16 kHz mono 16-bit PCM in the
+app's private storage. Nothing is sent yet.
+
+**Dictate** is a launcher entry of its own, so any watch that can assign an app to a button can open
+it that way. Look for the button settings of your watch.
+
+## Build
+
+Needs JDK 21 and Android SDK 36.
+
+    ./gradlew :app:installRelease   # fast start; measure this one
+    ./gradlew :app:installDebug     # readable with `adb shell run-as`
+
+Time from launch to the first captured audio is the `Fully drawn` line in
+`adb logcat -s ActivityTaskManager`.

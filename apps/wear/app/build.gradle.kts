@@ -1,0 +1,34 @@
+plugins {
+  id("com.android.application")
+  id("org.jetbrains.kotlin.android")
+  id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+  namespace = "io.github.quintond.wristline"
+  compileSdk = 36
+  defaultConfig {
+    applicationId = "io.github.quintond.wristline"
+    minSdk = 30
+    targetSdk = 36
+    versionCode = 1
+    versionName = "0.1"
+  }
+  buildTypes {
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+      // Unpublished: the local debug key makes the fast build installable.
+      signingConfig = signingConfigs.getByName("debug")
+    }
+  }
+}
+
+kotlin { jvmToolchain(21) }
+
+dependencies {
+  implementation("androidx.activity:activity-compose:1.11.0")
+  // 1.7 needs compileSdk 37.
+  implementation("androidx.wear.compose:compose-material3:1.6.2")
+}

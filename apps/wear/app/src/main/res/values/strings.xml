@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name" translatable="false">Wristline</string>
+  <string name="unofficial">Unofficial client for T3 Code</string>
+  <string name="dictate">Dictate</string>
+  <string name="starting">Starting</string>
+  <string name="listening">Listening</string>
+  <string name="stop">Stop</string>
+  <string name="saved">Saved on this watch</string>
+  <string name="saved_at_limit">Saved. A recording can last 5 minutes.</string>
+  <string name="no_sound">No sound</string>
+  <string name="nothing_heard">The microphone picked up no sound</string>
+  <string name="done">Done</string>
+  <string name="microphone_needed">Allow the microphone to dictate</string>
+  <string name="allow">Allow</string>
+  <string name="microphone_failed">The microphone did not start</string>
+  <string name="microphone_interrupted">The microphone stopped. What you said until then is saved.</string>
+  <string name="try_again">Try again</string>
+</resources>

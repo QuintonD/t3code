@@ -1,0 +1,142 @@
+package io.github.quintond.wristline
+
+import android.Manifest
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.util.Log
+import androidx.annotation.RequiresPermission
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import kotlin.concurrent.thread
+import kotlin.math.abs
+
+private const val SAMPLE_RATE = 16_000
+private const val BYTES_PER_SECOND = SAMPLE_RATE * 2
+
+/** The longest recording, as docs/user/voice-input.md gives it. */
+private const val LIMIT_BYTES = 5 * 60 * BYTES_PER_SECOND
+
+/**
+ * Records 16 kHz mono 16-bit PCM straight to [file]. The file has no header to finish, so whatever
+ * was written survives the app being killed. Callbacks run on the capture thread.
+ */
+internal class VoiceRecorder(private val file: File, private val listener: Listener) {
+  interface Listener {
+    /** A tenth of a second was captured; [peak] is its loudest sample, from 0 to 1. */
+    fun onAudio(seconds: Int, peak: Float)
+
+    /**
+     * The microphone is released. Android gives an app silence instead of an error while a call or
+     * the assistant has the microphone, so [silent] means nothing was heard at all.
+     */
+    fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending)
+  }
+
+  enum class Ending { STOPPED, LIMIT, INTERRUPTED }
+
+  @Volatile var stopping = false
+    private set
+
+  /** Set only while it may be stopped from another thread. */
+  private var microphone: AudioRecord? = null
+  private var loudest = 0f
+
+  @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+  fun start() {
+    thread(name = "voice-recorder") {
+      val ending = try {
+        capture()
+      } catch (error: IOException) {
+        interrupted(error)
+      } catch (error: IllegalStateException) {
+        interrupted(error)
+      } catch (error: IllegalArgumentException) {
+        interrupted(error)
+      }
+      val savedBytes = file.length()
+      if (savedBytes == 0L) file.delete()
+      listener.onFinished(savedBytes, loudest == 0f, ending)
+    }
+  }
+
+  /** Stops the microphone itself too, which ends a read that is waiting on a stalled one. */
+  fun stop() {
+    stopping = true
+    synchronized(this) { microphone?.stop() }
+  }
+
+  private fun interrupted(error: Exception): Ending {
+    Log.w("VoiceRecorder", "The recording ended early", error)
+    return Ending.INTERRUPTED
+  }
+
+  @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+  private fun capture(): Ending {
+    val minimum = AudioRecord.getMinBufferSize(
+      SAMPLE_RATE,
+      AudioFormat.CHANNEL_IN_MONO,
+      AudioFormat.ENCODING_PCM_16BIT
+    )
+    val microphone = AudioRecord(
+      MediaRecorder.AudioSource.VOICE_RECOGNITION,
+      SAMPLE_RATE,
+      AudioFormat.CHANNEL_IN_MONO,
+      AudioFormat.ENCODING_PCM_16BIT,
+      maxOf(minimum, BYTES_PER_SECOND)
+    )
+    try {
+      microphone.startRecording()
+      check(microphone.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+        "The microphone is in use."
+      }
+      synchronized(this) { this.microphone = microphone }
+      return FileOutputStream(file).use { output ->
+        copy(microphone, output).also { output.fd.sync() }
+      }
+    } finally {
+      synchronized(this) { this.microphone = null }
+      microphone.release()
+    }
+  }
+
+  private fun copy(microphone: AudioRecord, output: FileOutputStream): Ending {
+    val buffer = ByteArray(BYTES_PER_SECOND / 10)
+    var total = 0L
+    var ending = Ending.STOPPED
+    var draining = false
+    while (true) {
+      if (total >= LIMIT_BYTES && !stopping) {
+        ending = Ending.LIMIT
+        stopping = true
+      }
+      if (stopping && !draining) {
+        microphone.stop()
+        draining = true
+      }
+      val mode = if (draining) AudioRecord.READ_NON_BLOCKING else AudioRecord.READ_BLOCKING
+      val count = microphone.read(buffer, 0, buffer.size, mode)
+      if (count < 0) throw IOException("Reading the microphone failed: $count")
+      if (count == 0) {
+        if (draining) return ending
+        if (!stopping) throw IOException("The microphone stopped supplying audio.")
+        continue
+      }
+      output.write(buffer, 0, count)
+      total += count
+      val peak = peak(buffer, count)
+      loudest = maxOf(loudest, peak)
+      listener.onAudio((total / BYTES_PER_SECOND).toInt(), peak)
+    }
+  }
+}
+
+private fun peak(buffer: ByteArray, count: Int): Float {
+  var peak = 0
+  for (i in 0 until count - 1 step 2) {
+    val sample = (buffer[i].toInt() and 0xFF) or (buffer[i + 1].toInt() shl 8)
+    peak = maxOf(peak, abs(sample))
+  }
+  return peak / 32_768f
+}
