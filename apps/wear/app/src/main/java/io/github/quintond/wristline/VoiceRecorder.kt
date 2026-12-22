@@ -27,10 +27,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
     /** A tenth of a second was captured; [peak] is its loudest sample, from 0 to 1. */
     fun onAudio(seconds: Int, peak: Float)
 
-    /**
-     * The microphone is released. Android gives an app silence instead of an error while a call or
-     * the assistant has the microphone, so [silent] means nothing was heard at all.
-     */
+    /** The microphone is released; [silent] means nothing was heard at all. */
     fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending)
   }
 
@@ -41,6 +38,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
 
   /** Set only while it may be stopped from another thread. */
   private var microphone: AudioRecord? = null
+  private var ending = Ending.STOPPED
   private var loudest = 0f
 
   @RequiresPermission(Manifest.permission.RECORD_AUDIO)
@@ -62,9 +60,11 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
   }
 
   /** Stops the microphone itself too, which ends a read that is waiting on a stalled one. */
-  fun stop() {
+  @Synchronized
+  fun stop(reason: Ending = Ending.STOPPED) {
+    if (!stopping) ending = reason
     stopping = true
-    synchronized(this) { microphone?.stop() }
+    microphone?.stop()
   }
 
   private fun interrupted(error: Exception): Ending {
@@ -104,13 +104,9 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
   private fun copy(microphone: AudioRecord, output: FileOutputStream): Ending {
     val buffer = ByteArray(BYTES_PER_SECOND / 10)
     var total = 0L
-    var ending = Ending.STOPPED
     var draining = false
     while (true) {
-      if (total >= LIMIT_BYTES && !stopping) {
-        ending = Ending.LIMIT
-        stopping = true
-      }
+      if (total >= LIMIT_BYTES) stop(Ending.LIMIT)
       if (stopping && !draining) {
         microphone.stop()
         draining = true
@@ -123,9 +119,14 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
         if (!stopping) throw IOException("The microphone stopped supplying audio.")
         continue
       }
+      val peak = peak(buffer, count)
+      // While a call has the microphone, Android supplies zeros instead of an error.
+      if (peak == 0f && microphone.activeRecordingConfiguration?.isClientSilenced == true) {
+        stop(Ending.INTERRUPTED)
+        return ending
+      }
       output.write(buffer, 0, count)
       total += count
-      val peak = peak(buffer, count)
       loudest = maxOf(loudest, peak)
       listener.onAudio((total / BYTES_PER_SECOND).toInt(), peak)
     }

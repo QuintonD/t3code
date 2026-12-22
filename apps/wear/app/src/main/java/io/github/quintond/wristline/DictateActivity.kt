@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +17,8 @@ import androidx.compose.runtime.setValue
 import io.github.quintond.wristline.VoiceRecorder.Ending
 import java.io.File
 
+private const val ASKING_PERMISSION = "askingPermission"
+
 /**
  * Listens from the moment it opens until Android stops it, then saves. On Wear OS 6 and later an
  * always-on display keeps this screen visible while the watch dozes, and it goes on listening.
@@ -25,6 +28,7 @@ class DictateActivity : ComponentActivity() {
   private var recorder: VoiceRecorder? = null
   private var askingPermission = false
   private var listenAgain = false
+  private var leaving = false
 
   private val permission =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -45,7 +49,17 @@ class DictateActivity : ComponentActivity() {
         )
       }
     }
-    listen()
+    // Android can rebuild this screen long after it was left, which must not start the microphone.
+    when {
+      savedInstanceState == null -> listen()
+      savedInstanceState.getBoolean(ASKING_PERMISSION) -> askingPermission = true
+      else -> state = DictationState.Saved(Ending.INTERRUPTED)
+    }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putBoolean(ASKING_PERMISSION, askingPermission)
   }
 
   /** The button was pressed again while this screen is open. */
@@ -54,11 +68,27 @@ class DictateActivity : ComponentActivity() {
     listen()
   }
 
+  override fun onResume() {
+    super.onResume()
+    leaving = false
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    leaving = true
+  }
+
+  /** A call that covers this screen gives no leave hint, so the screen stays to say what happened. */
   override fun onStop() {
     super.onStop()
     listenAgain = false
-    recorder?.stop()
-    if (!askingPermission) finish()
+    val current = recorder
+    if (current != null && !leaving && !isFinishing) {
+      current.stop(Ending.INTERRUPTED)
+    } else {
+      current?.stop()
+      if (!askingPermission) finish()
+    }
   }
 
   private fun listen() {
@@ -105,6 +135,10 @@ class DictateActivity : ComponentActivity() {
       } else if (savedBytes == 0L && ending == Ending.STOPPED) {
         finish()
       } else {
+        // Whoever is speaking may not be looking at the watch.
+        if (ending != Ending.STOPPED) {
+          window.decorView.performHapticFeedback(HapticFeedbackConstants.REJECT)
+        }
         state = when {
           savedBytes == 0L -> DictationState.Failed
           silent -> DictationState.NothingHeard
