@@ -1,0 +1,127 @@
+name: Fork Wear Emulator
+
+# Throwaway, only for this fork: pairs the watch app with a dev server on a Wear OS emulator and starts threads.
+# On the check branch, delete the other two fork workflows, and put tools/wear-pair-probe in apps/wear-pair-probe
+# with oracle.mjs from tools/wear-launch-check, and slow.mjs and slow-link.py from tools/wear-speech-check, beside it.
+on:
+  push:
+    branches:
+      - lead/wear-pair-screen-check  # set this
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/wear
+            apps/wear-pair-probe
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build
+        run: | # One job, and one download, because Maven refuses many at once (429).
+          bash apps/wear-pair-probe/make.sh . probe
+          build() { (cd "$1" && shift && ./gradlew --no-daemon "$@"); }
+          retry() { build "$@" || { sleep 60; build "$@"; } || { sleep 120; build "$@"; }; }
+          retry apps/wear :app:assembleDebug :app:assembleRelease
+          retry probe :app:assembleDebug :app:assembleRelease
+          mkdir apks
+          cp apps/wear/app/build/outputs/apk/debug/app-debug.apk apks/plain.apk
+          cp probe/app/build/outputs/apk/debug/app-debug.apk apks/probe-debug.apk
+          cp probe/app/build/outputs/apk/release/app-release.apk apks/probe-release.apk
+          cp probe/key.pem probe/cert.pem apks/
+          sha256sum apks/*
+          # The release build of the app itself must not hold the adb pairing or allow plain HTTP.
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          release=apps/wear/app/build/outputs/apk/release/app-release.apk
+          "$aapt2" dump xmltree --file AndroidManifest.xml $release > release.txt
+          "$aapt2" dump xmltree --file AndroidManifest.xml apks/plain.apk > debug.txt
+          echo "release: $(grep -ciE 'PairReceiver|networkSecurityConfig' release.txt) of $(wc -l < release.txt) lines, debug: $(grep -ciE 'PairReceiver|networkSecurityConfig' debug.txt)"
+          grep -A6 PairReceiver debug.txt
+          ! grep -qiE 'PairReceiver|networkSecurityConfig' release.txt
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apks
+          key: wear-apks-${{ github.sha }}
+
+  emulator:
+    needs: build
+    name: ${{ matrix.kind }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [ui-refusals, ui-pairing, ui-sizes, ui-release, release]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apks
+          key: wear-apks-${{ github.sha }}
+          fail-on-cache-miss: true
+
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3...
+          save-pnpm-store: "false"
+
+      - name: Install the emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-36;android-wear-signed;x86_64"
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" | tail -3
+          echo no | "$tools/avdmanager" create avd -n watch -k "$image" -d wearos_small_round
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          ls "$ANDROID_AVD_HOME"
+
+      - name: Boot the emulator
+        run: |
+          # Makes adb's key first: an emulator that boots without it stays "unauthorized".
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          "$ANDROID_HOME/emulator/emulator" -avd watch -port 5580 -no-window -no-audio -no-snapshot \
+            -gpu swiftshader_indirect -memory 2048 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          for i in $(seq 100); do
+            state=$(timeout 10 "$ANDROID_HOME/platform-tools/adb" -s emulator-5580 shell getprop sys.boot_completed 2>&1 | tr -d '\r' || true)
+            [ "$state" = 1 ] && break
+            sleep 3
+          done
+          echo "after $((i * 3)) s or more: $state"
+          grep -vi token "$RUNNER_TEMP/emulator.log" | tail -25
+          [ "$state" = 1 ]
+          sleep 45
+
+      - name: Check
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          case $KIND in
+            ui-refusals) bash apps/wear-pair-probe/ui.sh debug apks . out bad refused offline ;;
+            ui-pairing) bash apps/wear-pair-probe/ui.sh debug apks . out paste moved ;;
+            ui-sizes) bash apps/wear-pair-probe/ui.sh debug apks . out font large ;;
+            ui-release) bash apps/wear-pair-probe/ui.sh release apks . out bad paste moved ;;
+            *) bash apps/wear-pair-probe/check.sh "$KIND" apks . out ;;
+          esac
