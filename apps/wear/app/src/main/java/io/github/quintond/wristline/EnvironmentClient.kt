@@ -1,20 +1,26 @@
 package io.github.quintond.wristline
 
 import io.github.quintond.wristline.RefusedException.Reason
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.concurrent.fixedRateTimer
+import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.BufferedSink
+import okio.source
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -22,11 +28,23 @@ import org.json.JSONObject
 /** Names the wire format of the requests below; a server that speaks another one answers 426. */
 private const val PROTOCOL = 2
 private const val REPLY_SECONDS = 30L
+private const val STALL_MINUTES = 1L
+
+/** As long as the longest recording: a computer that needs more is too slow to dictate to. */
+private const val TRANSCRIPT_MINUTES = 5L
 private const val NO_ANSWER = "The environment failed to answer."
 private const val UNREADABLE = "The environment sent an unreadable answer."
 private const val TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 private const val PAIRING_CODE_TYPE = "urn:t3:params:oauth:token-type:environment-bootstrap"
 private val SCOPES = listOf("orchestration:read", "orchestration:operate")
+
+/** What T3 Code itself uses until the user changes it (`DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS`). */
+private val SPEECH_OPTIONS = JSONObject()
+  .put("speechLanguage", "auto")
+  .put("speechTranslateToEnglish", false)
+  .put("speechCustomWords", JSONArray())
+  .put("speechRemoveFillerWords", true)
+  .put("speechSilenceFiltering", true)
 
 /** What this watch keeps to reach an environment it is paired with. */
 internal data class Pairing(val address: HttpUrl, val environmentId: String, val token: String) {
@@ -40,8 +58,11 @@ internal data class Pairing(val address: HttpUrl, val environmentId: String, val
  * done part or all of it, even when the message is its own.
  */
 internal class RefusedException(val reason: Reason, message: String) : Exception(message) {
-  /** [CLOCK]: the watch is over five minutes off, which pairing again does not solve. */
-  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST }
+  /**
+   * [CLOCK]: the watch is over five minutes off, which pairing again does not solve. [SPEECH]: the
+   * environment cannot turn speech into text until someone installs a model there, if it ever can.
+   */
+  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH }
 }
 
 /**
@@ -57,27 +78,67 @@ internal class EnvironmentClient(
 
   /** Sends one request over a socket of its own and returns the value of its answer. */
   @Synchronized
-  fun request(method: String, payload: JSONObject): Any? {
-    // Another machine can have taken over the address, and the payload is what the user said.
-    if (describe(pairing.address).getString("environmentId") != pairing.environmentId) {
+  fun request(method: String, payload: JSONObject): Any? = signedIn { _ -> send(method, payload) }
+
+  /**
+   * Returns the words in a [recording] of [VoiceRecorder], or nothing if there are none. The
+   * environment keeps neither, so after an [IOException] the same recording can be sent again.
+   * It ends an upload after about five minutes, so a long recording needs Wi-Fi: Bluetooth may
+   * carry 4 KB/s, enough for 40 seconds of speech.
+   */
+  @Synchronized
+  fun transcribe(recording: File): String = signedIn { environment ->
+    require(recording.exists()) { "There is no recording to send." }
+    val upload = SpeechUpload(recording)
+    if (upload.audioBytes == 0L) return@signedIn ""
+    if (environment.optJSONObject("capabilities")?.optBoolean("voicePcm16") != true) {
+      throw RefusedException(Reason.VERSION, "The environment needs an update.")
+    }
+    // Sending can take minutes, so an expired sign-in or a missing model is found out first.
+    val question = signed("GET", pairing.address.at("api/voice/status")).build()
+    val status = answer(http.newCall(question), "supported", ::refusal)
+    if (!status.optBoolean("supported") || status.optString("state") == "missing-model") {
+      throw noSpeech()
+    }
+    val request = signed("POST", pairing.address.at("api/voice/transcribe"))
+      .post(upload)
+      .build()
+    val call = patient.newCall(request)
+    val watchdog = fixedRateTimer(daemon = true, period = 1_000) {
+      if (upload.isStuck()) call.cancel()
+    }
+    try {
+      answer(call, "text", ::refusal).getString("text")
+    } finally {
+      watchdog.cancel()
+    }
+  }
+
+  private fun <T> signedIn(call: (environment: JSONObject) -> T): T {
+    // Another machine can have taken over the address, and what is sent is what the user said.
+    val environment = describe(pairing.address)
+    if (environment.getString("environmentId") != pairing.environmentId) {
       throw IOException("Another environment answers at ${pairing.address.host}.")
     }
     return try {
-      send(method, payload)
+      call(environment)
     } catch (_: SignInExpiredException) {
       val renewed = exchange(pairing.address, key, pairing.token, TOKEN_TYPE)
       pairing = pairing.copy(token = renewed.getString("access_token"))
       onRenewed(pairing)
-      send(method, payload)
+      call(environment)
     }
   }
 
+  private fun signed(method: String, route: HttpUrl) = Request.Builder()
+    .url(route)
+    .header("Authorization", "DPoP ${pairing.token}")
+    .header("DPoP", key.proof(method, "$route", pairing.token))
+
   private fun send(method: String, payload: JSONObject): Any? {
     val route = pairing.address.at("ws")
-    val request = Request.Builder()
+    val request = signed("GET", route)
       .url(route.newBuilder().addQueryParameter("orchestrationProtocol", "$PROTOCOL").build())
-      .header("Authorization", "DPoP ${pairing.token}")
-      .header("DPoP", key.proof("GET", "$route", pairing.token))
       .build()
     val message = JSONObject()
       .put("_tag", "Request")
@@ -144,7 +205,20 @@ internal class EnvironmentClient(
     private val http = OkHttpClient.Builder()
       // A redirect could lead away from the paired address, or from HTTPS to HTTP.
       .followRedirects(false)
+      // The first question about speech after a start can take a computer over seven seconds.
+      .readTimeout(REPLY_SECONDS, TimeUnit.SECONDS)
       .pingInterval(10, TimeUnit.SECONDS)
+      .build()
+
+    /**
+     * For a slow upload, which HTTP/2 would end because its ping waits behind the audio. Without
+     * OkHttp's timeouts: they close the TLS connection, which first waits for the write that is
+     * stuck, on the one thread that runs every timeout. Cancelling a call closes the socket below.
+     */
+    private val patient = http.newBuilder()
+      .protocols(listOf(Protocol.HTTP_1_1))
+      .writeTimeout(0, TimeUnit.MINUTES)
+      .readTimeout(0, TimeUnit.MINUTES)
       .build()
 
     /**
@@ -173,7 +247,7 @@ internal class EnvironmentClient(
 
     private fun describe(address: HttpUrl): JSONObject {
       val request = Request.Builder().url(address.at(".well-known/t3/environment")).build()
-      return answer(request, "environmentId")
+      return answer(http.newCall(request), "environmentId")
     }
 
     private fun exchange(
@@ -193,20 +267,37 @@ internal class EnvironmentClient(
         .build()
       val proof = key.proof("POST", "$route", null)
       val request = Request.Builder().url(route).header("DPoP", proof).post(OneShot(form)).build()
-      return answer(request, "access_token", ::signInRefusal)
+      return answer(http.newCall(request), "access_token", ::signInRefusal)
     }
 
     /** [refusal] says which error answers are final. After any other the outcome is unknown. */
     private fun answer(
-      request: Request,
+      call: Call,
       field: String,
-      refusal: (Response) -> RefusedException? = { null }
-    ): JSONObject = http.newCall(request).execute().use { reply ->
+      refusal: (Response) -> Exception? = { null }
+    ): JSONObject = call.execute().use { reply ->
       refusal(reply)?.let { throw it }
       if (!reply.isSuccessful) throw IOException("The environment answered ${reply.code}.")
       val json = parse(reply.body!!.string())
       if (json?.has(field) == true) json else throw IOException(UNREADABLE)
     }
+
+    private fun refusal(reply: Response): Exception? = when (reply.code) {
+      400 -> when (parse(reply.body!!.string())?.optString("reason")) {
+        // Another recording or a model download is going on, which passes.
+        "speech_busy" -> null
+        "speech_unavailable", "invalid_command" -> noSpeech()
+        else -> RefusedException(Reason.REQUEST, "The environment refused the request.")
+      }
+      401 -> SignInExpiredException()
+      403 -> RefusedException(Reason.REQUEST, "This sign-in cannot start work.")
+      // From a proxy in between; the environment's own limit is far higher.
+      413 -> RefusedException(Reason.REQUEST, "The recording is too large to send.")
+      else -> null
+    }
+
+    private fun noSpeech() =
+      RefusedException(Reason.SPEECH, "The environment has no speech model to use.")
 
     private fun signInRefusal(reply: Response): RefusedException? {
       val reason = when (reply.code) {
@@ -236,6 +327,51 @@ private class OneShot(private val body: RequestBody) : RequestBody() {
   override fun writeTo(sink: BufferedSink) = body.writeTo(sink)
 
   override fun isOneShot() = true
+}
+
+/**
+ * The frame that `decodeSpeechUpload` in packages/shared/src/speech.ts reads. Never repeated by
+ * OkHttp itself, because the environment takes a proof once.
+ */
+private class SpeechUpload(private val recording: File) : RequestBody() {
+  private val options = "$SPEECH_OPTIONS".toByteArray()
+
+  /** A kill can leave half a sample at the end. */
+  val audioBytes = recording.length() / 2 * 2
+
+  @Volatile private var deadline = minutesFromNow(STALL_MINUTES)
+
+  /** Nothing has moved for a minute, or no answer has come for five after the last of it. */
+  fun isStuck() = System.nanoTime() - deadline > 0
+
+  override fun contentType() = "application/octet-stream".toMediaType()
+
+  override fun contentLength() = Int.SIZE_BYTES + options.size + audioBytes
+
+  override fun isOneShot() = true
+
+  override fun writeTo(sink: BufferedSink) {
+    // The highest bit says that the samples are 16-bit.
+    sink.writeIntLe(options.size or Int.MIN_VALUE)
+    sink.write(options)
+    recording.source().use { audio ->
+      var left = audioBytes
+      while (left > 0) {
+        val piece = minOf(left, PIECE_BYTES)
+        sink.write(audio, piece)
+        left -= piece
+        deadline = minutesFromNow(STALL_MINUTES)
+      }
+    }
+    sink.flush()
+    deadline = minutesFromNow(TRANSCRIPT_MINUTES)
+  }
+
+  private fun minutesFromNow(minutes: Long) = System.nanoTime() + TimeUnit.MINUTES.toNanos(minutes)
+
+  private companion object {
+    const val PIECE_BYTES = 8_192L
+  }
 }
 
 /** Android quotes the text in its [JSONException], so that is never passed on. */
