@@ -6,8 +6,10 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 
+internal const val PRIMARY = 0xFF346BF1
+
 private val colors = ColorScheme(
-  primary = Color(0xFF346BF1),
+  primary = Color(PRIMARY),
   onPrimary = Color.White,
   background = Color.Black,
   onBackground = Color(0xFFF5F5F5),

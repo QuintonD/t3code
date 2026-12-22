@@ -10,6 +10,9 @@ as 16 kHz mono 16-bit PCM in the app's private storage. Nothing is sent yet.
 **Dictate** is a launcher entry of its own, so any watch that can assign an app to a button can open
 it that way. Look for the button settings of your watch.
 
+On a watch that cannot, add the **Dictate** tile, or put the **Dictate** complication on a watch
+face.
+
 ## Build
 
 Needs JDK 21 and Android SDK 36.
