@@ -37,7 +37,20 @@ class DictateActivity : ComponentActivity() {
   private val permission =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       askingPermission = false
-      if (granted) listen() else state = DictationState.MicrophoneNeeded
+      if (granted || listenAgain) {
+        listenAgain = false
+        listen()
+      } else {
+        // Android does not tell a dismissed prompt from one it no longer shows, so ask twice.
+        val askedTwice =
+          state == DictationState.MicrophoneNeeded || state == DictationState.MicrophoneBlocked
+        val canAsk = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+        state = if (askedTwice && !canAsk) {
+          DictationState.MicrophoneBlocked
+        } else {
+          DictationState.MicrophoneNeeded
+        }
+      }
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,7 +63,7 @@ class DictateActivity : ComponentActivity() {
           state = state,
           onStop = { recorder?.stop() },
           onDone = ::finish,
-          onAllow = ::askAgain,
+          onSettings = ::openSettings,
           onRetry = ::listen
         )
       }
@@ -96,15 +109,22 @@ class DictateActivity : ComponentActivity() {
     listenAgain = false
     val covered = !leaving && !isFinishing
     recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
-    val nothingToTell =
-      state == DictationState.Saved(Ending.STOPPED) || state == DictationState.MicrophoneNeeded
+    val nothingToTell = when (state) {
+      DictationState.Saved(Ending.STOPPED),
+      DictationState.MicrophoneNeeded,
+      DictationState.MicrophoneBlocked -> true
+      else -> false
+    }
     if ((!covered || nothingToTell) && !askingPermission) finish()
   }
 
   private fun listen() {
     val current = recorder
-    if (current != null) listenAgain = current.stopping
-    if (current != null || askingPermission) return
+    if (current != null || askingPermission) {
+      // A press closes an open prompt, whose answer can arrive after it.
+      listenAgain = current?.stopping ?: true
+      return
+    }
     val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
     if (granted != PackageManager.PERMISSION_GRANTED) {
       askingPermission = true
@@ -123,14 +143,9 @@ class DictateActivity : ComponentActivity() {
     live.start()
   }
 
-  /** Android stops showing the prompt after repeated refusals; only its settings can undo that. */
-  private fun askAgain() {
-    if (shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-      listen()
-    } else {
-      val app = Uri.fromParts("package", packageName, null)
-      startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
-    }
+  private fun openSettings() {
+    val app = Uri.fromParts("package", packageName, null)
+    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
   }
 
   private inner class RecorderListener : VoiceRecorder.Listener {
