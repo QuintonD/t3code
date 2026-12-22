@@ -48,6 +48,9 @@ internal const val PEAKS_SHOWN = 30
 internal sealed interface DictationState {
   data object MicrophoneNeeded : DictationState
 
+  /** Asking again did not help, so this offers the settings. */
+  data object MicrophoneBlocked : DictationState
+
   data object Starting : DictationState
 
   /** [words] is empty until the watch recognizes some, and stays so where it cannot. */
@@ -66,7 +69,7 @@ internal fun DictationScreen(
   state: DictationState,
   onStop: () -> Unit,
   onDone: () -> Unit,
-  onAllow: () -> Unit,
+  onSettings: () -> Unit,
   onRetry: () -> Unit
 ) {
   when (state) {
@@ -85,7 +88,9 @@ internal fun DictationScreen(
       Message(text, R.string.done, onDone)
     }
     DictationState.NothingHeard -> Message(R.string.nothing_heard, R.string.try_again, onRetry)
-    DictationState.MicrophoneNeeded -> Message(R.string.microphone_needed, R.string.allow, onAllow)
+    DictationState.MicrophoneNeeded -> Message(R.string.microphone_needed, R.string.allow, onRetry)
+    DictationState.MicrophoneBlocked ->
+      Message(R.string.microphone_needed, R.string.settings, onSettings)
     DictationState.Failed -> Message(R.string.microphone_failed, R.string.try_again, onRetry)
   }
 }
