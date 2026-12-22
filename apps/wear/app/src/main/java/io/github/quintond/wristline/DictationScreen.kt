@@ -42,10 +42,15 @@ internal const val PEAKS_SHOWN = 30
 
 internal sealed interface DictationState {
   data object MicrophoneNeeded : DictationState
+
   data object Starting : DictationState
+
   data class Listening(val seconds: Int, val peaks: List<Float>) : DictationState
+
   data class Saved(val ending: VoiceRecorder.Ending) : DictationState
+
   data object NothingHeard : DictationState
+
   data object Failed : DictationState
 }
 
