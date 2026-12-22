@@ -23,8 +23,9 @@ class DictateComplication : ComplicationDataSourceService() {
 
   private fun data(type: ComplicationType): ComplicationData? {
     val label = PlainComplicationText.Builder(getString(R.string.dictate)).build()
-    val icon =
-      MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_microphone)).build()
+    val icon = MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_microphone))
+      .setAmbientImage(Icon.createWithResource(this, R.drawable.ic_microphone_outline))
+      .build()
     val open = PendingIntent.getActivity(
       this,
       0,
