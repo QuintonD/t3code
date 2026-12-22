@@ -1,10 +1,7 @@
 package io.github.quintond.wristline
 
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONException
@@ -78,13 +75,7 @@ internal class ThreadStart private constructor(
       val saved = JSONObject()
         .put("environmentId", destination.environmentId)
         .put("request", request)
-      // Renamed into place, so that a kill leaves either no file or a whole one.
-      val part = File(file.path + ".part")
-      FileOutputStream(part).use { output ->
-        output.write("$saved".toByteArray())
-        output.fd.sync()
-      }
-      Files.move(part.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+      replaceFile(file, "$saved")
       return ThreadStart(file, destination.environmentId, request)
     }
 

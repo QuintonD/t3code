@@ -26,3 +26,15 @@ Needs JDK 21 and Android SDK 36.
 
 Time from launch to the first captured audio is the `Fully drawn` line in
 `adb logcat -s ActivityTaskManager`.
+
+## Pair a debug build
+
+There is no pairing screen yet. With the watch or an emulator on `adb`, create a pairing code in
+T3 Code and run:
+
+    adb shell am broadcast --include-stopped-packages \
+      -n io.github.quintond.wristline/.PairReceiver \
+      -e address https://environment.example -e code CODE
+
+The answer is in `data`. Plain HTTP works only for `http://localhost:PORT`, after
+`adb reverse tcp:PORT tcp:PORT`.

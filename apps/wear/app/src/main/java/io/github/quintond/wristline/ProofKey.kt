@@ -1,12 +1,17 @@
 package io.github.quintond.wristline
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.io.IOException
 import java.math.BigInteger
+import java.security.GeneralSecurityException
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.ProviderException
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
@@ -17,6 +22,7 @@ import org.json.JSONObject
 private const val KEYSTORE = "AndroidKeyStore"
 private const val ALIAS = "environment-proof"
 private const val COORDINATE_BYTES = 32
+private const val KEY_UNUSABLE = "The key of this watch cannot be used now."
 
 /** The P-256 key that sign-ins are bound to: a copied access token is useless without it. */
 internal class ProofKey(private val pair: KeyPair) {
@@ -41,29 +47,50 @@ internal class ProofKey(private val pair: KeyPair) {
       claims.put("ath", base64Url(hash))
     }
     val content = listOf(header, claims).joinToString(".") { base64Url("$it".toByteArray()) }
-    val signature = Signature.getInstance("SHA256withECDSA").run {
-      initSign(pair.private)
-      update(content.toByteArray())
-      sign()
+    val signature = usingKey {
+      Signature.getInstance("SHA256withECDSA").run {
+        initSign(pair.private)
+        update(content.toByteArray())
+        sign()
+      }
     }
     return "$content.${base64Url(joseSignature(signature))}"
   }
 
   companion object {
-    /** Made on first use. The private half never leaves the Keystore. */
+    /**
+     * Made on first use. The private half never leaves the Keystore. From Android 15 a locked watch
+     * cannot use it, so a lost one with a screen lock starts nothing.
+     */
     @Synchronized
-    fun ofThisWatch(): ProofKey {
+    fun ofThisWatch(): ProofKey = usingKey {
       val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-      val entry = store.getEntry(ALIAS, null) as? KeyStore.PrivateKeyEntry
-      if (entry != null) return ProofKey(KeyPair(entry.certificate.publicKey, entry.privateKey))
+      // From Android 12 null means that there is no key. `getEntry` also returns null when the
+      // Keystore fails, and a new key would then replace the one that every pairing depends on.
+      val privateKey = store.getKey(ALIAS, null) as PrivateKey?
+      if (privateKey != null) {
+        val certificate = store.getCertificate(ALIAS) ?: throw IOException(KEY_UNUSABLE)
+        return@usingKey ProofKey(KeyPair(certificate.publicKey, privateKey))
+      }
       val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
         .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
         .setDigests(KeyProperties.DIGEST_SHA256)
+        // Android 12 to 14 cannot make such a key without a screen lock, and drop it with the lock.
+        .setUnlockedDeviceRequired(Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM)
         .build()
       val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, KEYSTORE)
-      return ProofKey(generator.apply { initialize(spec) }.generateKeyPair())
+      ProofKey(generator.apply { initialize(spec) }.generateKeyPair())
     }
   }
+}
+
+/** The Keystore fails while the watch is locked, and sometimes when it is busy: worth a retry. */
+private inline fun <T> usingKey(action: () -> T): T = try {
+  action()
+} catch (error: GeneralSecurityException) {
+  throw IOException(KEY_UNUSABLE, error)
+} catch (error: ProviderException) {
+  throw IOException(KEY_UNUSABLE, error)
 }
 
 private fun base64Url(bytes: ByteArray) =
