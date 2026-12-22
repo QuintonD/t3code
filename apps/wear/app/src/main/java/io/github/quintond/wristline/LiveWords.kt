@@ -5,7 +5,10 @@ import android.content.Intent
 import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -20,18 +23,28 @@ import java.nio.ByteBuffer
 private const val UNREAD_LIMIT = 100
 
 /**
- * Turns a recording into words while it is being made, on the watch itself. It works on a copy of
- * the audio, so a recognizer that is slow or fails costs the words and never the recording.
+ * Sessions in a row that may end at once. After that the recognizer is given up on. One that ends
+ * after some silence does not count: the user may be thinking.
+ */
+private const val SHORT_SESSION_LIMIT = 20
+private const val SHORT_SESSION_MS = 1_000L
+private const val RESTART_DELAY_MS = 250L
+
+/**
+ * Turns a recording into words while it is being made, with the watch's on-device recognizer. That
+ * is asked to work offline, which Android does not guarantee. It works on a copy of the audio, so a
+ * recognizer that is slow or fails costs the words and never the recording.
  */
 internal class LiveWords(private val context: Context, private val onWords: (String) -> Unit) :
   RecognitionListener {
-  private val pipe = ParcelFileDescriptor.createPipe().also {
-    Os.fcntlInt(it[1].fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
-  }
+  private val main = Handler(Looper.getMainLooper())
   private val unread = ArrayDeque<ByteBuffer>()
+  private var pipe: Array<ParcelFileDescriptor>? = null
   private var recognizer: SpeechRecognizer? = null
   private var closed = false
   private var settled = ""
+  private var startedAt = 0L
+  private var shortSessions = 0
 
   /** Audio heard before this is kept, so finding a recognizer need not hold up the microphone. */
   fun start() {
@@ -41,6 +54,9 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
       return close()
     }
     runCatching {
+      val pipe = ParcelFileDescriptor.createPipe()
+      Os.fcntlInt(pipe[1].fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
+      synchronized(this) { this.pipe = pipe }
       recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
       recognizer?.setRecognitionListener(this)
       listen()
@@ -52,6 +68,8 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun listen() {
+    if (closed) return
+    startedAt = SystemClock.elapsedRealtime()
     recognizer?.startListening(
       Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(
@@ -64,7 +82,7 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
           RecognizerIntent.EXTRA_ENABLE_FORMATTING,
           RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY
         )
-        .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
+        .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe?.first())
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
         .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
@@ -77,9 +95,10 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
   fun hear(audio: ByteArray, count: Int) {
     if (closed) return
     unread += ByteBuffer.wrap(audio.copyOf(count))
+    val output = pipe?.last()
     try {
-      while (unread.isNotEmpty()) {
-        Os.write(pipe[1].fileDescriptor, unread.first())
+      while (output != null && unread.isNotEmpty()) {
+        Os.write(output.fileDescriptor, unread.first())
         if (!unread.first().hasRemaining()) unread.removeFirst()
       }
     } catch (error: ErrnoException) {
@@ -98,7 +117,7 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
       if (closed) return
       closed = true
       unread.clear()
-      pipe[1].close()
+      pipe?.last()?.close()
     }
     recognizer?.destroy()
   }
@@ -112,12 +131,11 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
 
   override fun onEndOfSegmentedSession() = end()
 
-  /** Not every recognizer honors a segmented session: this one stopped at a pause. */
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   override fun onResults(results: Bundle?) {
     settled += best(results)
     show(settled)
-    if (!closed) listen()
+    listenAgain()
   }
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -127,9 +145,18 @@ internal class LiveWords(private val context: Context, private val onWords: (Str
     Log.w("LiveWords", "The recognizer stopped with error $error")
     when {
       closed -> Unit
-      quiet -> listen()
+      quiet -> listenAgain()
       else -> end()
     }
+  }
+
+  /** Not every recognizer honors a segmented session: this one stopped at a pause. */
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun listenAgain() {
+    val short = SystemClock.elapsedRealtime() - startedAt < SHORT_SESSION_MS
+    shortSessions = if (short) shortSessions + 1 else 0
+    if (shortSessions == SHORT_SESSION_LIMIT) return end()
+    main.postDelayed(::listen, RESTART_DELAY_MS)
   }
 
   override fun onReadyForSpeech(params: Bundle?) = Unit
