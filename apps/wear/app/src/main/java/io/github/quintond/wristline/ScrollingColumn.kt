@@ -1,0 +1,39 @@
+package io.github.quintond.wristline
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
+import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
+import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material3.ScreenScaffold
+
+/** Centred when it fits, and scrolled by touch or crown when it does not. */
+@Composable
+internal fun ScrollingColumn(content: @Composable ColumnScope.() -> Unit) {
+  val scroll = rememberScrollState()
+  val focus = remember { FocusRequester() }
+  ScreenScaffold(scrollState = scroll) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .requestFocusOnHierarchyActive()
+        .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
+        .verticalScroll(scroll)
+        .padding(horizontal = 28.dp, vertical = 32.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+      content = content
+    )
+  }
+}

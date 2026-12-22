@@ -1,25 +1,26 @@
 package io.github.quintond.wristline
 
+import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.json.JSONException
 import org.json.JSONObject
 
 /** The environments this watch is paired with. Without the [ProofKey] their tokens are useless. */
 internal class Pairings(private val file: File) {
-  /** A file that is damaged counts as empty, because only pairing again can repair it. */
-  fun all(): List<Pairing> = try {
-    val saved = if (file.exists()) JSONObject(file.readText()) else JSONObject()
-    saved.keys().asSequence().mapNotNull { id ->
-      val entry = saved.getJSONObject(id)
-      val address = entry.getString("address").toHttpUrlOrNull()
-      address?.let { Pairing(it, id, entry.getString("token")) }
+  constructor(context: Context) : this(File(context.noBackupFilesDir, "pairings.json"))
+
+  /** Leaves out what is damaged, because only pairing again can repair it. */
+  fun all(): List<Pairing> {
+    val saved = (if (file.exists()) parse(file.readText()) else null) ?: return emptyList()
+    return saved.keys().asSequence().mapNotNull { id ->
+      val entry = saved.optJSONObject(id)
+      val address = entry?.optString("address")?.toHttpUrlOrNull()
+      val token = entry?.optString("token").orEmpty()
+      if (address == null || token.isEmpty()) null else Pairing(address, id, token)
     }.toList()
-  } catch (_: JSONException) {
-    emptyList()
   }
 
   /** Replaces an earlier pairing with the same environment. */

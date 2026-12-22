@@ -27,10 +27,19 @@ Needs JDK 21 and Android SDK 36.
 Time from launch to the first captured audio is the `Fully drawn` line in
 `adb logcat -s ActivityTaskManager`.
 
-## Pair a debug build
+## Pair
 
-There is no pairing screen yet. With the watch or an emulator on `adb`, create a pairing code in
-T3 Code and run:
+Open **Wristline**, choose **Pair a computer**, and type or paste a pairing link from
+**Sharing & access** in T3 Code. An address and a code work too. The computer needs an `https`
+address. The link that a server prints when it starts is refused, because its sign-in ends after an
+hour.
+
+The sign-in can read and start work. It ends when you remove it under **Sharing & access** in
+T3 Code, or after 30 days without use.
+
+### A debug build, over adb
+
+With the watch or an emulator on `adb`, create a pairing code in T3 Code and run:
 
     adb shell am broadcast --include-stopped-packages \
       -n io.github.quintond.wristline/.PairReceiver \

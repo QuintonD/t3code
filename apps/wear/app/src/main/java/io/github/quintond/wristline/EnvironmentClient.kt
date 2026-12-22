@@ -54,15 +54,16 @@ internal data class Pairing(val address: HttpUrl, val environmentId: String, val
 
 /**
  * The environment turned a request away before doing any of it, except that a pairing code which
- * cannot start work is used up and leaves a sign-in behind. After an [IOException] it may have
+ * cannot start work or lasts an hour is used up and leaves a sign-in behind. After an [IOException] it may have
  * done part or all of it, even when the message is its own.
  */
 internal class RefusedException(val reason: Reason, message: String) : Exception(message) {
   /**
    * [CLOCK]: the watch is over five minutes off, which pairing again does not solve. [SPEECH]: the
    * environment cannot turn speech into text until someone installs a model there, if it ever can.
+   * [HOUR]: the pairing code gave a sign-in that ends after an hour.
    */
-  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH }
+  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH, HOUR }
 }
 
 /**
@@ -124,7 +125,7 @@ internal class EnvironmentClient(
       call(environment)
     } catch (_: SignInExpiredException) {
       val renewed = exchange(pairing.address, key, pairing.token, TOKEN_TYPE)
-      pairing = pairing.copy(token = renewed.getString("access_token"))
+      pairing = pairing.copy(token = renewed.token())
       onRenewed(pairing)
       call(environment)
     }
@@ -178,6 +179,8 @@ internal class EnvironmentClient(
         }
       } catch (_: JSONException) {
         exit.completeExceptionally(IOException(UNREADABLE))
+      } catch (_: StackOverflowError) {
+        exit.completeExceptionally(IOException(UNREADABLE))
       }
     }
 
@@ -221,16 +224,27 @@ internal class EnvironmentClient(
       .readTimeout(0, TimeUnit.MINUTES)
       .build()
 
-    /**
-     * Uses up the one-time [code]. After an [IOException] it may be used up too, and it is after
-     * a refusal because it cannot start work. The sign-in can read and start work, nothing else.
-     */
-    fun pair(address: HttpUrl, code: String, key: ProofKey): Pairing {
+    /** Returns the ID of the environment that answers at [address], if this app can work with it. */
+    fun identify(address: HttpUrl): String {
       val environment = describe(address)
       val capabilities = environment.optJSONObject("capabilities")
       val fits = environment.optInt("orchestrationProtocolVersion") == PROTOCOL &&
         capabilities?.optBoolean("accessTokenRenewal") == true
-      if (!fits) throw RefusedException(Reason.VERSION, "The environment needs an update.")
+      if (!fits) throw RefusedException(Reason.VERSION, "This app and the environment do not fit.")
+      return environment.getString("environmentId")
+    }
+
+    /**
+     * Uses up the one-time [code]. After an [IOException] it may be used up too, and it is after
+     * a refusal because it cannot start work or lasts an hour. The sign-in can read and start
+     * work, nothing else.
+     */
+    fun pair(
+      address: HttpUrl,
+      code: String,
+      key: ProofKey,
+      environmentId: String = identify(address)
+    ): Pairing {
       val granted = exchange(address, key, code, PAIRING_CODE_TYPE) {
         add("scope", SCOPES.joinToString(" "))
         add("client_label", "Wristline")
@@ -241,8 +255,18 @@ internal class EnvironmentClient(
       if (!granted.optString("scope").split(" ").containsAll(SCOPES)) {
         throw RefusedException(Reason.REQUEST, "This pairing code cannot start work.")
       }
-      val token = granted.getString("access_token")
-      return Pairing(address, environment.getString("environmentId"), token)
+      return Pairing(address.origin(), environmentId, lasting(address, key, granted.token()))
+    }
+
+    /** Only renewing tells a sign-in that lasts from the kind that a server prints as it starts. */
+    private fun lasting(address: HttpUrl, key: ProofKey, token: String): String = try {
+      exchange(address, key, token, TOKEN_TYPE).token()
+    } catch (error: RefusedException) {
+      if (error.reason != Reason.SIGN_IN) throw error
+      throw RefusedException(Reason.HOUR, "This pairing code lasts an hour.")
+    } catch (_: IOException) {
+      // The answer is lost, but the first token still works.
+      token
     }
 
     private fun describe(address: HttpUrl): JSONObject {
@@ -279,7 +303,14 @@ internal class EnvironmentClient(
       refusal(reply)?.let { throw it }
       if (!reply.isSuccessful) throw IOException("The environment answered ${reply.code}.")
       val json = parse(reply.body!!.string())
-      if (json?.has(field) == true) json else throw IOException(UNREADABLE)
+      // For a field that is null, Android returns the text "null".
+      if (json?.isNull(field) == false) json else throw IOException(UNREADABLE)
+    }
+
+    /** OkHttp crashes on a header with a line break or another character that is not allowed. */
+    private fun JSONObject.token(): String {
+      val token = getString("access_token")
+      return if (Regex("[!-~]+").matches(token)) token else throw IOException(UNREADABLE)
     }
 
     private fun refusal(reply: Response): Exception? = when (reply.code) {
@@ -375,15 +406,23 @@ private class SpeechUpload(private val recording: File) : RequestBody() {
 }
 
 /** Android quotes the text in its [JSONException], so that is never passed on. */
-private fun parse(text: String) = try {
+internal fun parse(text: String) = try {
   JSONObject(text)
 } catch (_: JSONException) {
+  null
+} catch (_: StackOverflowError) {
+  // Android's parser calls itself for every level of nesting.
   null
 }
 
 /** Only the origin is used: a pasted pairing link can carry its code in the rest. */
 private fun HttpUrl.at(path: String) =
   HttpUrl.Builder().scheme(scheme).host(host).port(port).encodedPath("/$path").build()
+
+internal fun HttpUrl.origin() = at("")
+
+/** The address as people know it. Only one that is not encrypted shows its scheme. */
+internal fun HttpUrl.shown() = "${origin()}".removePrefix("https://").removeSuffix("/")
 
 private fun JSONObject.valueOrThrow(): Any? {
   if (optString("_tag") == "Success") return opt("value")

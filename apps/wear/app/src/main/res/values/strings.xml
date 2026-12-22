@@ -18,4 +18,24 @@
   <string name="microphone_failed">The microphone did not start</string>
   <string name="microphone_interrupted">The microphone stopped. What you said until then is saved.</string>
   <string name="try_again">Try again</string>
+  <string name="cancel">Cancel</string>
+  <string name="pair">Pair</string>
+  <string name="pair_a_computer">Pair a computer</string>
+  <string name="pair_link">Link or address</string>
+  <string name="pair_code">Code</string>
+  <string name="pair_warning">Anyone holding this watch unlocked can start work on that computer.</string>
+  <string name="pair_working">Pairing</string>
+  <string name="paired_with">Paired with %1$s</string>
+  <string name="pair_moved">This watch knows this computer as %1$s. Use %2$s from now on? Only if both are yours.</string>
+  <string name="pair_use_new">Use new address</string>
+  <string name="pair_bad_address">That is not an address. Paste the pairing link from T3 Code.</string>
+  <string name="pair_no_code">Enter the pairing code from T3 Code too.</string>
+  <string name="pair_not_https">That address is not encrypted. Use one that starts with https.</string>
+  <string name="pair_not_found">T3 Code did not answer at that address. Check it, and the connection of this watch.</string>
+  <string name="pair_unfinished">Pairing did not finish. Try again, and make a new code if this one is refused.</string>
+  <string name="pair_code_refused">That code is wrong, used or too old. Make a new one in T3 Code.</string>
+  <string name="pair_clock">The clocks of this watch and that computer differ. Correct them, then try again.</string>
+  <string name="pair_version">This app does not fit the T3 Code on that computer. Update both.</string>
+  <string name="pair_one_hour">That code signs in for one hour only. Make one under Sharing &amp; access in T3 Code.</string>
+  <string name="pair_not_allowed">The computer does not let that code start work. Make another in T3 Code, and remove Wristline from its Sharing &amp; access if listed.</string>
 </resources>

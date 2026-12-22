@@ -4,48 +4,60 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 
 class MainActivity : ComponentActivity() {
+  private var paired by mutableStateOf(emptyList<String>())
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     setContent {
       WristlineTheme {
-        HomeScreen(onDictate = { startActivity(Intent(this, DictateActivity::class.java)) })
+        HomeScreen(
+          paired,
+          onDictate = { startActivity(Intent(this, DictateActivity::class.java)) },
+          onPair = { startActivity(Intent(this, PairActivity::class.java)) }
+        )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    paired = Pairings(this).all().map { it.address.shown() }
   }
 }
 
 @Composable
-private fun HomeScreen(onDictate: () -> Unit) {
-  ScreenScaffold {
-    Column(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-    ) {
-      Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+private fun HomeScreen(paired: List<String>, onDictate: () -> Unit, onPair: () -> Unit) {
+  ScrollingColumn {
+    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+    Text(
+      stringResource(R.string.unofficial),
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      style = MaterialTheme.typography.bodyMedium,
+      textAlign = TextAlign.Center
+    )
+    Button(onClick = onDictate) { Text(stringResource(R.string.dictate)) }
+    if (paired.isNotEmpty()) {
       Text(
-        stringResource(R.string.unofficial),
+        stringResource(R.string.paired_with, paired.joinToString()),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center
       )
-      Button(onClick = onDictate) { Text(stringResource(R.string.dictate)) }
+    }
+    FilledTonalButton(onClick = onPair) {
+      Text(stringResource(R.string.pair_a_computer), textAlign = TextAlign.Center)
     }
   }
 }

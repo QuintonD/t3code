@@ -3,12 +3,11 @@ package io.github.quintond.wristline
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Pairs over `adb`, until there is a screen for it. The README has the command. */
+/** Pairs over `adb`, without typing on the watch. The README has the command. */
 class PairReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val address = intent.getStringExtra("address")?.toHttpUrlOrNull()
@@ -18,7 +17,7 @@ class PairReceiver : BroadcastReceiver() {
       return
     }
     val pending = goAsync()
-    val pairings = Pairings(File(context.noBackupFilesDir, "pairings.json"))
+    val pairings = Pairings(context)
     thread {
       pending.resultData = try {
         val pairing = EnvironmentClient.pair(address, code, ProofKey.ofThisWatch())

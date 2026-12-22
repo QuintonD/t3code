@@ -25,6 +25,8 @@
       </intent-filter>
     </activity>
 
+    <activity android:name=".PairActivity" />
+
     <!-- A launcher entry of its own, because that is what watches let people assign to a button. -->
     <activity
         android:name=".DictateActivity"

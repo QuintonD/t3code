@@ -59,8 +59,9 @@ internal class ProofKey(private val pair: KeyPair) {
 
   companion object {
     /**
-     * Made on first use. The private half never leaves the Keystore. From Android 15 a locked watch
-     * cannot use it, so a lost one with a screen lock starts nothing.
+     * Made on first use. The private half never leaves the Keystore. One made on Android 15 or
+     * later cannot be used while the watch is locked, so a lost one with a screen lock starts
+     * nothing.
      */
     @Synchronized
     fun ofThisWatch(): ProofKey = usingKey {
