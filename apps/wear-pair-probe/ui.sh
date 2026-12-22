@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui.sh <debug|release> <folder with plain.apk and probe-release.apk> <repo with server deps> <new work folder> <part...>
 # Drives the pairing screen by touch and keyboard on a running emulator, against a dev server (Replay, no logins).
-# Parts: bad paste moved refused offline font large. Release has no run-as, so there only the screen is compared; it runs the probe,
+# SERVER=no leaves the server out, which fits on Parasite: only bad, offline, font and large work then. Parts: bad paste moved refused offline font large. Release has no run-as, so there only the screen is compared; it runs the probe,
 # since the real release refuses plain HTTP. Prints its pictures as base64 lines "IMG <name> <data>": shots.sh turns a log back into files.
 set -u
 kind=$1; K=$(cd "$2" && pwd); D=$(cd "$3" && pwd); mkdir -p "$4"; O=$(cd "$4" && pwd); shift 4
@@ -25,8 +25,9 @@ Y
 see() { # see <check> <text>: waits for it
   local i; for i in 1 2 3 4 5 6; do dump; at "$2" >/dev/null && { ok "$1"; return 0; }; done; bad "$1" "no '$2' on screen: $(grep -oE 'text="[^"]+"' "$X" | tr '\n' ' ')"; return 1; }
 tap() { local i xy; for i in 1 2 3 4; do dump; xy=$(at "$1") && { adb shell input tap $xy; sleep 0.7; return 0; }; adb shell input swipe 192 260 192 150 200; done; bad "tap" "no '$1'"; return 1; }
-type() { tap "$1" && adb shell "input text '$2'" && sleep 0.5; }
-hide() { adb shell dumpsys input_method | grep -q "mInputShown=true" && adb shell input keyevent BACK; sleep 0.7; }
+type() { tap "$1" && sleep 1.5 && adb shell "input text '$2'" && sleep 0.7; }
+# The tick of Gboard on Wear OS 6. Back would close the form together with the keyboard (seen 2026-12-23).
+hide() { adb shell dumpsys input_method | grep -q "mInputShown=true" || { bad "keyboard" "not shown"; return; }; local w; w=$(adb shell wm size | tail -1 | grep -oE "[0-9]+x" | tr -d x); adb shell input tap $((w * 83 / 100)) $((w * 285 / 1000)); sleep 1; }
 shot() { adb exec-out screencap -p > "$O/shots/$1.png"; }
 code() { new "$@" | tee -a "$O/codes"; }
 new() { "$N" "$H/oracle.mjs" code "$O/state.json" "$@"; }
@@ -36,12 +37,14 @@ form() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >
 is() { [ $kind = release ] && return; [ "$2" = "$3" ] && ok "$1" || bad "$1" "want '$3', got '$2'"; }
 R=orchestration:read; W=orchestration:operate; B=http://localhost
 mkdir -p "$O/home" "$O/project" "$O/state"; unset T3CODE_HOME T3CODE_LAN T3CODE_THREAD_ID
+if [ "${SERVER:-yes}" = yes ]; then
 (cd "$D" && HOME="$O/home" exec "$N" apps/server/src/bin.ts serve --mode web --host 127.0.0.1 --port 13872 --base-dir "$O/state" --dev-url http://127.0.0.1:5832 --no-browser) > "$O/server.log" 2>&1 & server=$!
 trap 'kill $server 2>/dev/null; wait $server 2>/dev/null' EXIT
 for _ in $(seq 90); do curl -sf -o /dev/null http://127.0.0.1:13872/.well-known/t3/environment && break; sleep 1; done
 owner=$(cd "$D" && "$N" apps/server/src/bin.ts auth pairing create --base-dir "$O/state" --dev-url http://127.0.0.1:5832 --ttl 5m --json 2>"$O/pair.err" | "$N" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).credential))')
 "$N" "$H/oracle.mjs" setup http://127.0.0.1:13872 "$owner" "$O/project" "$O/state.json" || { tail -20 "$O/server.log" "$O/pair.err"; exit 1; }
-adb uninstall $P >/dev/null 2>&1; adb logcat -c; [ $kind = debug ] && apk=plain || apk=probe-release; adb install -r -g "$K/$apk.apk" | tail -1
+fi
+adb uninstall $P >/dev/null 2>&1; adb logcat -c; [ $kind = debug ] && apk=plain || apk=probe-release; adb push "$K/$apk.apk" /data/local/tmp/app.apk >/dev/null; adb shell pm install -r -g /data/local/tmp/app.apk
 adb reverse tcp:13872 tcp:13872 >/dev/null; adb reverse tcp:13873 tcp:13872 >/dev/null
 bad_part() { form; shot form; tap "Pair"; see "nothing typed is refused" "That is not an address*"
   type "Link or address" "http://10.0.2.2:13872"; shot keyboard; hide; type "Code" "ABCD2345EFGH"; hide; tap "Pair"; see "plain HTTP is refused" "That address is not encrypted*"; is "nothing saved" "$(saved)" ""; }
@@ -60,7 +63,7 @@ font_part() { form; type "Link or address" "studio.example"; hide; adb shell set
 large_part() { adb shell "settings put system font_scale 1.24"; sleep 2; form; shot large-text; dump; at "Pair" >/dev/null || tap "Pair"; shot large-text-end; adb shell settings put system font_scale 1.0; sleep 2
   adb shell wm size 454x454; sleep 2; form; shot size-454; adb shell wm size reset; }
 for part in "$@"; do at=$SECONDS; "${part}_part"; echo "ok   part $part took $((SECONDS - at)) s"; done
-adb logcat -d > "$O/logcat.txt"; leaks=$(grep -cE "$(paste -sd'|' "$O/codes")" "$O/logcat.txt"); [ "$leaks" = 0 ] && ok "no code in $(wc -l < "$O/logcat.txt") log lines" || bad "log" "$leaks lines hold a code"
+adb logcat -d > "$O/logcat.txt"; leaks=$(grep -cE "$(paste -sd'|' "$O/codes")" "$O/logcat.txt"); [ "$leaks" = 0 ] && [ "$(wc -l < "$O/logcat.txt")" -gt 100 ] && ok "no code in $(wc -l < "$O/logcat.txt") log lines" || bad "log" "$leaks lines hold a code"
 crash=$(grep -c "FATAL EXCEPTION" "$O/logcat.txt"); [ "$crash" = 0 ] && ok "no crash" || bad "crash" "$(grep -A8 "FATAL EXCEPTION" "$O/logcat.txt" | head -9)"
 for f in "$O"/shots/*.png; do base64 -w 900 "$f" | sed "s/^/IMG $(basename "$f" .png) /"; done
 [ $failed = 0 ] && echo "ALL OK $*" || echo "SOME FAILED $*"; exit $failed

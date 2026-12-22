@@ -28,10 +28,19 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Helps from the second push of the same check branch on. Not run yet.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: wear-gradle-${{ github.sha }}
+          restore-keys: wear-gradle-
+
       - name: Build
         run: | # One job, and one download, because Maven refuses many at once (429).
           bash apps/wear-pair-probe/make.sh . probe
-          build() { (cd "$1" && shift && ./gradlew --no-daemon "$@"); }
+          build() { (cd "$1" && shift && ./gradlew --no-daemon --build-cache "$@"); }
           retry() { build "$@" || { sleep 60; build "$@"; } || { sleep 120; build "$@"; }; }
           retry apps/wear :app:assembleDebug :app:assembleRelease
           retry probe :app:assembleDebug :app:assembleRelease
