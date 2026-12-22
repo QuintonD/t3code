@@ -26,6 +26,8 @@ private const val ASKING_PERMISSION = "askingPermission"
 class DictateActivity : ComponentActivity() {
   private var state by mutableStateOf<DictationState>(DictationState.Starting)
   private var recorder: VoiceRecorder? = null
+
+  @Volatile private var liveWords: LiveWords? = null
   private var askingPermission = false
   private var listenAgain = false
   private var leaving = false
@@ -105,7 +107,12 @@ class DictateActivity : ComponentActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     val directory = File(filesDir, "recordings").apply { mkdirs() }
     val file = File(directory, "${System.currentTimeMillis()}.pcm")
+    val live = LiveWords(this) { words ->
+      (state as? DictationState.Listening)?.let { state = it.copy(words = words) }
+    }
+    liveWords = live
     recorder = VoiceRecorder(file, RecorderListener()).also { it.start() }
+    live.start()
   }
 
   /** Android stops showing the prompt after repeated refusals; only its settings can undo that. */
@@ -119,15 +126,21 @@ class DictateActivity : ComponentActivity() {
   }
 
   private inner class RecorderListener : VoiceRecorder.Listener {
-    override fun onAudio(seconds: Int, peak: Float) = runOnUiThread {
-      val heard = state as? DictationState.Listening
-      if (heard == null) reportFullyDrawn()
-      val peaks = heard?.peaks.orEmpty() + peak
-      state = DictationState.Listening(seconds, peaks.takeLast(PEAKS_SHOWN))
+    override fun onAudio(audio: ByteArray, count: Int, seconds: Int, peak: Float) {
+      liveWords?.hear(audio, count)
+      runOnUiThread {
+        val heard = state as? DictationState.Listening
+        if (heard == null) reportFullyDrawn()
+        val peaks = heard?.peaks.orEmpty() + peak
+        state =
+          DictationState.Listening(seconds, heard?.words.orEmpty(), peaks.takeLast(PEAKS_SHOWN))
+      }
     }
 
     override fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending) = runOnUiThread {
       recorder = null
+      liveWords?.close()
+      liveWords = null
       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       if (listenAgain) {
         listenAgain = false

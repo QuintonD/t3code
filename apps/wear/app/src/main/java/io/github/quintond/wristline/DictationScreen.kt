@@ -5,12 +5,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,9 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -45,7 +50,9 @@ internal sealed interface DictationState {
 
   data object Starting : DictationState
 
-  data class Listening(val seconds: Int, val peaks: List<Float>) : DictationState
+  /** [words] is empty until the watch recognizes some, and stays so where it cannot. */
+  data class Listening(val seconds: Int, val words: String, val peaks: List<Float>) :
+    DictationState
 
   data class Saved(val ending: VoiceRecorder.Ending) : DictationState
 
@@ -63,11 +70,11 @@ internal fun DictationScreen(
   onRetry: () -> Unit
 ) {
   when (state) {
-    DictationState.Starting -> Listening(R.string.starting, 0, emptyList(), onStop)
+    DictationState.Starting -> Listening(R.string.starting, 0, "", emptyList(), onStop)
     is DictationState.Listening -> {
       val silent = state.peaks.size == PEAKS_SHOWN && state.peaks.all { it == 0f }
       val title = if (silent) R.string.no_sound else R.string.listening
-      Listening(title, state.seconds, state.peaks, onStop)
+      Listening(title, state.seconds, state.words, state.peaks, onStop)
     }
     is DictationState.Saved -> {
       val text = when (state.ending) {
@@ -84,7 +91,13 @@ internal fun DictationScreen(
 }
 
 @Composable
-private fun Listening(@StringRes title: Int, seconds: Int, peaks: List<Float>, onStop: () -> Unit) {
+private fun Listening(
+  @StringRes title: Int,
+  seconds: Int,
+  words: String,
+  peaks: List<Float>,
+  onStop: () -> Unit
+) {
   ScreenScaffold {
     Column(
       modifier = Modifier
@@ -99,12 +112,17 @@ private fun Listening(@StringRes title: Int, seconds: Int, peaks: List<Float>, o
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.titleMedium
       )
-      Text(
-        "%d:%02d".format(seconds / 60, seconds % 60),
-        style = MaterialTheme.typography.numeralMedium
-      )
-      // Gives way first, so that large text never pushes Stop off the screen.
-      Waveform(peaks, Modifier.weight(1f, fill = false).fillMaxWidth().height(28.dp))
+      if (words.isEmpty()) {
+        Text(
+          "%d:%02d".format(seconds / 60, seconds % 60),
+          style = MaterialTheme.typography.numeralMedium
+        )
+        // Gives way first, so that large text never pushes Stop off the screen.
+        Waveform(peaks, Modifier.weight(1f, fill = false).fillMaxWidth().height(28.dp))
+      } else {
+        LatestWords(words, Modifier.weight(1f).fillMaxWidth())
+        Waveform(peaks, Modifier.fillMaxWidth().height(20.dp))
+      }
       val stop = stringResource(R.string.stop)
       IconButton(
         onClick = onStop,
@@ -117,6 +135,24 @@ private fun Listening(@StringRes title: Int, seconds: Int, peaks: List<Float>, o
         )
       }
     }
+  }
+}
+
+/** Shows the last whole lines that fit, because the newest words are the ones to check. */
+@Composable
+private fun LatestWords(words: String, modifier: Modifier) {
+  val style = MaterialTheme.typography.titleMedium
+  BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+    val lines = (maxHeight / line).toInt().coerceAtLeast(1)
+    Text(
+      words,
+      modifier = Modifier
+        .heightIn(max = line * lines)
+        .clipToBounds()
+        .wrapContentHeight(Alignment.Bottom, unbounded = true),
+      style = style
+    )
   }
 }
 
