@@ -1,11 +1,13 @@
 name: Fork Check Changed
 
-# Only for this fork: `vp run check:changed` on a branch before it is merged, for
-# machines without the memory to check every package. Leave it out of upstream branches.
+# Only for this fork: `vp run check:changed` on a branch before it is merged, and on `watch`
+# after, for machines without the memory to check every package. A branch without this file
+# gets no run. Leave it out of upstream branches.
 on:
   push:
     branches:
       - "lead/**"
+      - watch
 
 permissions:
   contents: read
