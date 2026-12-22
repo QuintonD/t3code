@@ -3,6 +3,7 @@
   <string name="app_name" translatable="false">Wristline</string>
   <string name="unofficial">Unofficial client for T3 Code</string>
   <string name="dictate">Dictate</string>
+  <string name="dictate_opens">Opens already listening</string>
   <string name="starting">Starting</string>
   <string name="listening">Listening</string>
   <string name="stop">Stop</string>
