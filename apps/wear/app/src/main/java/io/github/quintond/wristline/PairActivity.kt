@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -154,8 +155,8 @@ internal class PairModel(application: Application, private val saved: SavedState
   private companion object {
     const val ADDRESS = "address"
 
-    /** A pairing code (packages/contracts/src/auth.ts) typed as the address, or right behind it. */
-    val CODE_IN_HOST = Regex("[2-9a-hj-np-z]{12}[^.]*\\.?$")
+    /** A pairing code (packages/contracts/src/auth.ts) typed as the address or into it. */
+    val CODE_IN_HOST = Regex("[2-9a-hj-np-z]{12}")
   }
 }
 
@@ -166,10 +167,9 @@ private fun PairScreen(model: PairModel, onDone: () -> Unit) {
     PairState.Working -> ScrollingColumn { Announced(stringResource(R.string.pair_working)) }
     is PairState.Moved -> ScrollingColumn {
       Announced(stringResource(R.string.pair_moved))
-      Text(
+      Announced(
         stringResource(R.string.pair_moved_detail, state.from, state.to.shown()),
-        style = MaterialTheme.typography.bodySmall,
-        textAlign = TextAlign.Center
+        MaterialTheme.typography.bodySmall
       )
       Button(onClick = { model.useNewAddress(state) }) {
         Text(stringResource(R.string.pair_use_new), textAlign = TextAlign.Center)
@@ -224,11 +224,14 @@ private fun Form(model: PairModel, @StringRes problem: Int?) {
 }
 
 @Composable
-private fun Announced(text: String) {
+private fun Announced(
+  text: String,
+  style: TextStyle = MaterialTheme.typography.titleMedium
+) {
   Text(
     text,
     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    style = MaterialTheme.typography.titleMedium,
+    style = style,
     textAlign = TextAlign.Center
   )
 }
