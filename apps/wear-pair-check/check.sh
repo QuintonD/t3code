@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check.sh <debug.apk> <new work folder> <part...>: the pairing screen by touch on a running emulator, with server.mjs beside it (small enough for Parasite).
-# "setup" installs and must come first. Parts: setup kept link wrongfield moved reader large. 15 to 60 s each; exits 1 on a failure. Pictures in <folder>/shots.
+# "setup" installs and must come first. Parts: setup kept link wrongfield moved reader long large. 15 to 60 s each; exits 1 on a failure. Pictures in <folder>/shots.
 set -u
 here() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); } # Windows: D:/... , which adb and node take without conversion
 A=$(here "$(dirname "$1")")/$(basename "$1"); mkdir -p "$2/shots"; O=$(here "$2"); shift 2; H=$(here "$(dirname "$0")")
@@ -35,10 +35,13 @@ holds() { local i; for i in 1 2 3 4 5 6; do dump; node "$2" xy >/dev/null && bre
   node "$2" xy >/dev/null && is "$1" "$(node "$2" text)" "$3" || bad "$1" "no field '$2' on screen"; }
 shot() { adb exec-out screencap -p > "$O/shots/$1.png"; }
 calm() { [ -r "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/memory.pressure" ] || return 0; local i; for i in $(seq 40); do [ "$(awk '/^full/ { sub("avg10=", "", $2); print int($2) }' "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/memory.pressure")" -lt 4 ] && return; sleep 1; done; }
-form() { adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; tap "Pair a computer"; }
+# As the launcher starts it. Another intent the second time would put a new home over the form that Android restored.
+launch() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n $P/.MainActivity >/dev/null; }
+form() { adb shell am force-stop $P; launch; tap "Pair a computer"; }
 # Android ends the app behind the watch face, then the user opens it again from the launcher.
-ended() { local pid; pid=$(adb shell pidof $P | tr -d '\r'); adb shell input keyevent HOME; sleep 2; adb shell am kill $P; sleep 1; [ -n "$pid" ] && [ -z "$(adb shell pidof $P | tr -d '\r')" ] && ok "Android ended the app" || bad "end" "still runs, or never ran"
-  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $P/.MainActivity >/dev/null; sleep 1; }
+ended() { local pid i; pid=$(adb shell pidof $P | tr -d '\r'); [ -n "$pid" ] || { bad "end" "never ran"; return; }; adb shell input keyevent HOME
+  for i in $(seq 20); do sleep 2; adb shell am kill $P; [ -z "$(adb shell pidof $P | tr -d '\r')" ] && break; done # am kill does nothing until some seconds after the app is covered
+  [ -z "$(adb shell pidof $P | tr -d '\r')" ] && ok "Android ended the app" || bad "end" "still runs"; launch; sleep 1; }
 address() { adb shell run-as $P cat no_backup/pairings.json 2>/dev/null | python3 -I -c 'import sys,json; print(" ".join(v["address"] for v in json.load(sys.stdin).values()))' 2>/dev/null; }
 setup_part() { calm; adb shell "settings put system screen_off_timeout 1800000; svc power stayon true; input keyevent WAKEUP"; adb push "$A" /data/local/tmp/app.apk >/dev/null; adb shell pm uninstall $P >/dev/null; calm; adb shell pm install -r -g /data/local/tmp/app.apk; calm; is "the build under test" "$(adb shell "md5sum \$(pm path $P | cut -d: -f2)" | cut -d' ' -f1)" "$(md5sum < "$A" | cut -d' ' -f1)"
   adb reverse tcp:13901 tcp:13901 >/dev/null; adb reverse tcp:13902 tcp:13902 >/dev/null; }
@@ -49,6 +52,9 @@ moved_part() { adb shell am broadcast --include-stopped-packages -n $P/.PairRece
   form; type "Link or address" "$B:13902/#token=$C"; tap "Pair"; see "asks" "Use a new address?"; shot moved; see "names both" "$B:13902 instead of $B:13901*"; see "the button shows without scrolling" "Use new address"; is "no code sent before the answer" "$(cat "$O/tokens")" ""
   tap "Cancel"; see "cancel returns to the form" "Link or address"; is "and keeps the address" "$(address)" "$B:13901/"; tap "Pair"; see "asks again" "Use a new address?"; tap "Use new address"; see "takes it when told" "Paired with $B:13902"; is "and saves it" "$(address)" "$B:13902/"; }
 reader_part() { adb shell pm clear $P >/dev/null; echo reader > "$O/fault"; form; type "Link or address" "$B:13901/#token=$C"; tap "Pair"; see "a code that can only read" "That code cannot start work*"; shot reader; see "the field shows without scrolling" "Link or address"; is "nothing saved" "$(address)" ""; echo none > "$O/fault"; }
+# A known address as long as a tunnel's. Only a picture and an answer: how much of the button shows is judged by hand.
+long_part() { adb shell pm clear $P >/dev/null; adb shell am broadcast --include-stopped-packages -n $P/.PairReceiver -e address "$B:13901" -e code CODE >/dev/null; adb shell run-as $P sed -i "s/localhost:13901/f3a9c17e5b2d8046.tunnels.example-computers.com/" no_backup/pairings.json
+  is "known at a long address" "$(address)" "http://f3a9c17e5b2d8046.tunnels.example-computers.com/"; form; type "Link or address" "$B:13902/#token=$C"; tap "Pair"; see "asks" "Use a new address?"; shot moved-long; tap "Use new address"; see "and can be answered" "Paired with $B:13902"; }
 # Last: the largest text of Wear OS, whose pictures are looked at by hand.
 large_part() { adb shell pm clear $P >/dev/null; adb shell am broadcast --include-stopped-packages -n $P/.PairReceiver -e address "$B:13901" -e code CODE >/dev/null; adb shell settings put system font_scale 1.24; sleep 2
   form; type "Link or address" "$B:13902/#token=$C"; tap "Pair"; see "asks with the largest text" "Use a new address?"; shot moved-large; tap "Use new address"; see "and can be answered" "Paired with $B:13902"; adb shell settings put system font_scale 1.0; }
