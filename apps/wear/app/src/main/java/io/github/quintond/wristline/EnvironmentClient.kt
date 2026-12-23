@@ -290,6 +290,9 @@ internal class EnvironmentClient(
         .apply(details)
         .build()
       val proof = key.proof("POST", "$route", null)
+      // An idle connection can have been closed at the other end, for example while the user read a
+      // question. OkHttp would still use it, and may not repeat this request when that fails.
+      http.connectionPool.evictAll()
       val request = Request.Builder().url(route).header("DPoP", proof).post(OneShot(form)).build()
       return answer(http.newCall(request), "access_token", ::signInRefusal)
     }
