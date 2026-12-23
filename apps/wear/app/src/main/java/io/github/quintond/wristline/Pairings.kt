@@ -1,6 +1,7 @@
 package io.github.quintond.wristline
 
 import android.content.Context
+import io.github.quintond.wristline.RefusedException.Reason
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -31,6 +32,13 @@ internal class Pairings(private val file: File) {
       saved.put(id, JSONObject().put("address", "$address").put("token", token))
     }
     replaceFile(file, "$saved")
+  }
+
+  /** Reads the pairing again, because an earlier client may have renewed its sign-in. */
+  fun client(environmentId: String): EnvironmentClient {
+    val pairing = all().find { it.environmentId == environmentId }
+      ?: throw RefusedException(Reason.SIGN_IN, "This watch is not paired with that environment.")
+    return EnvironmentClient(pairing, ProofKey.ofThisWatch(), ::save)
   }
 
   private companion object

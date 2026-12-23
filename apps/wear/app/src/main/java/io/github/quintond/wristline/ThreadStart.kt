@@ -2,7 +2,6 @@ package io.github.quintond.wristline
 
 import java.io.File
 import java.io.IOException
-import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -90,7 +89,5 @@ internal class ThreadStart private constructor(
         throw IOException("The saved thread start is unreadable.")
       }
     }
-
-    private fun newId() = UUID.randomUUID().toString()
   }
 }

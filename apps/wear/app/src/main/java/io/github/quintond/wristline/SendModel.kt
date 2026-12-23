@@ -10,9 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
-import io.github.quintond.wristline.RefusedException.Reason
 import java.io.File
-import java.io.IOException
 import kotlin.concurrent.thread
 
 internal sealed interface SendState {
@@ -102,7 +100,7 @@ internal class SendModel private constructor(application: Application, val recor
     show(SendState.Choose())
     thread {
       val answer = attempt({ Offer.Failed(it ?: R.string.send_unreachable) }) {
-        Offer.Ready(Projects.of(client(chosen.environmentId)))
+        Offer.Ready(Projects.of(pairings.client(chosen.environmentId)))
       }
       main.post { if (environment === chosen && offer == Offer.Loading) receive(chosen, answer) }
     }
@@ -137,7 +135,7 @@ internal class SendModel private constructor(application: Application, val recor
       attempt({ SendState.Choose(it ?: R.string.send_unfinished) }) {
         // First, because it takes a moment and the recording can take minutes.
         val destination = projects.destination(into)
-        val words = client(from).transcribe(recording)
+        val words = pairings.client(from).transcribe(recording)
         if (words.isBlank()) return@attempt SendState.Choose(R.string.send_no_words)
         ThreadStart.save(saved, words, destination)
         main.post { state = SendState.Working(R.string.send_starting) }
@@ -169,7 +167,7 @@ internal class SendModel private constructor(application: Application, val recor
     attempt({ SendState.Unsure(it ?: R.string.send_unconfirmed) }) {
       val start = ThreadStart.load(saved)
       try {
-        start.send(client(start.environmentId)) { recording.delete() }
+        start.send(pairings.client(start.environmentId)) { recording.delete() }
         SendState.Started
       } catch (error: AnsweredException) {
         SendState.Unsure(R.string.send_answered, error.message)
@@ -187,31 +185,6 @@ internal class SendModel private constructor(application: Application, val recor
         state = next
       }
     }
-  }
-
-  /** [failed] gets the reason, or nothing when the environment could not be reached. */
-  private fun <T> attempt(failed: (reason: Int?) -> T, action: () -> T): T = try {
-    action()
-  } catch (_: IOException) {
-    failed(null)
-  } catch (error: RefusedException) {
-    failed(
-      when (error.reason) {
-        Reason.SIGN_IN, Reason.HOUR -> R.string.send_signed_out
-        Reason.CLOCK -> R.string.pair_clock
-        Reason.VERSION -> R.string.pair_version
-        Reason.REQUEST -> R.string.send_refused
-        Reason.SPEECH -> R.string.send_no_speech
-        Reason.MODEL -> R.string.send_no_model
-      }
-    )
-  }
-
-  /** Reads the pairing again, because an earlier client may have renewed its sign-in. */
-  private fun client(environmentId: String): EnvironmentClient {
-    val pairing = pairings.all().find { it.environmentId == environmentId }
-      ?: throw RefusedException(Reason.SIGN_IN, "This watch is not paired with that environment.")
-    return EnvironmentClient(pairing, ProofKey.ofThisWatch(), pairings::save)
   }
 
   companion object {

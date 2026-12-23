@@ -234,13 +234,13 @@ private fun <T : Any> Picker(title: Int, all: List<T>, name: (T) -> String, pick
 }
 
 @Composable
-private fun Notice(text: Int, action: Int, onAction: () -> Unit) = ScrollingColumn {
+internal fun Notice(text: Int, action: Int, onAction: () -> Unit) = ScrollingColumn {
   Announced(stringResource(text))
   Button(onClick = onAction) { Text(stringResource(action), textAlign = TextAlign.Center) }
 }
 
 @Composable
-private fun Detail(text: String) {
+internal fun Detail(text: String) {
   Text(
     text,
     color = MaterialTheme.colorScheme.onSurfaceVariant,

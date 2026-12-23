@@ -13,6 +13,10 @@ choice is filled in the next time. The recording stays on the watch until the th
 or you delete it: open **Wristline** and choose **Send recording** to send it later. The environment
 needs a speech model.
 
+**Wristline** lists the threads that wait for you. Open one to read what the agent asks, then
+**Approve** or **Decline**, or tap an answer to its question. A request that was answered elsewhere
+is not answered again. What is too long to read on a watch can only be declined there.
+
 On Wear OS 4 and later the words appear while you speak, if the watch has an on-device speech
 recognizer with your language installed. It is asked to work offline. Without one the screen shows
 the time instead.
@@ -43,8 +47,8 @@ hour.
 A code that cannot start work is refused too. If it leaves a **Wristline** entry under
 **Sharing & access**, remove that.
 
-The sign-in can read and start work. It ends when you remove it under **Sharing & access** in
-T3 Code, or after 30 days without use.
+The sign-in can read and start work, and approve or answer what an agent asks. It ends when you
+remove it under **Sharing & access** in T3 Code, or after 30 days without use.
 
 ### A debug build, over adb
 

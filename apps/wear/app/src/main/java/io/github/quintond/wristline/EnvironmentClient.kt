@@ -70,6 +70,9 @@ internal class RefusedException(val reason: Reason, message: String) : Exception
 /** The environment took the request and answered with an error, whose text is for people. */
 internal class AnsweredException(override val message: String) : IOException(message)
 
+/** The environment has no such thread any more. */
+internal class ThreadGoneException : IOException("The environment does not know this thread.")
+
 /**
  * Talks to one environment. Every call blocks its thread. [onRenewed] gets the pairing to keep
  * from then on, because an access token lasts an hour.
@@ -91,6 +94,22 @@ internal class EnvironmentClient(
     val request = signed("GET", pairing.address.at("api/projects")).build()
     answer(http.newCall(request), "projects", ::refusal).optJSONArray("projects")
       ?: throw IOException(UNREADABLE)
+  }
+
+  /**
+   * Reads what the environment knows of its threads, at [path] below that route. Each of [options]
+   * is switched on. The answer must hold [field].
+   */
+  @Synchronized
+  fun read(path: List<String>, field: String, vararg options: String): JSONObject = signedIn { _ ->
+    val route = pairing.address.at("api/orchestration").newBuilder()
+      .apply { path.forEach(::addPathSegment) }
+      .build()
+    val request = signed("GET", route)
+      .url(route.newBuilder().apply { options.forEach { addQueryParameter(it, "1") } }.build())
+      .header("x-t3-orchestration-protocol", "$PROTOCOL")
+      .build()
+    answer(http.newCall(request), field, ::refusal)
   }
 
   /**
@@ -337,6 +356,9 @@ internal class EnvironmentClient(
       }
       401 -> SignInExpiredException()
       403 -> RefusedException(Reason.REQUEST, "This sign-in cannot start work.")
+      404 -> ThreadGoneException().takeIf {
+        parse(reply.body!!.string())?.optString("reason") == "thread_not_found"
+      }
       // From a proxy in between; the environment's own limit is far higher.
       413 -> RefusedException(Reason.REQUEST, "The recording is too large to send.")
       else -> null

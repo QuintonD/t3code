@@ -2,7 +2,6 @@ package io.github.quintond.wristline
 
 import io.github.quintond.wristline.RefusedException.Reason
 import java.io.IOException
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -190,14 +189,5 @@ internal class Projects(
     private fun EnvironmentClient.ask(method: String, payload: JSONObject) =
       request(method, payload) as? JSONObject
         ?: throw IOException("The environment sent an unreadable answer.")
-
-    private fun JSONArray?.objects(): List<JSONObject> =
-      if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
-
-    private fun JSONArray?.strings(): List<String> =
-      if (this == null) emptyList() else (0 until length()).map(::getString)
-
-    /** Android's optString returns the text "null" for a field that is null. */
-    private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key)
   }
 }

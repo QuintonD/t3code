@@ -27,6 +27,8 @@
 
     <activity android:name=".PairActivity" />
 
+    <activity android:name=".AskActivity" />
+
     <activity
         android:name=".SendActivity"
         android:launchMode="singleTop" />

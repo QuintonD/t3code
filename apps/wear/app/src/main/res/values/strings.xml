@@ -66,4 +66,26 @@
   <string name="send_refused">The computer refused this. Pair it again, or update T3 Code there.</string>
   <string name="send_no_speech">That computer cannot turn speech into text yet. Install a speech model there in T3 Code.</string>
   <string name="send_no_model">No agent on that computer is ready to work. Check its providers in T3 Code.</string>
+  <string name="needs_approval">Needs approval</string>
+  <string name="not_checked">No answer from %1$s</string>
+  <string name="sending">Sending</string>
+  <string name="approve">Approve</string>
+  <string name="decline">Decline</string>
+  <string name="approved">Approved</string>
+  <string name="declined">Declined</string>
+  <string name="approve_command">Run a command?</string>
+  <string name="approve_read">Read files?</string>
+  <string name="approve_change">Change files?</string>
+  <string name="approve_tool">Use a tool?</string>
+  <string name="approve_other">Allow this?</string>
+  <string name="has_question">Has a question</string>
+  <string name="answered">Answered</string>
+  <string name="next">Next</string>
+  <string name="send">Send</string>
+  <string name="skip">Skip</string>
+  <string name="question_elsewhere">This one needs words or a bigger screen. Answer it in T3 Code.</string>
+  <string name="approval_unreadable">This watch cannot show all of it. Open the thread in T3 Code to approve.</string>
+  <string name="approval_elsewhere">Open the thread in T3 Code to answer.</string>
+  <string name="approval_closed">No longer open. It was answered or closed elsewhere.</string>
+  <string name="approval_unconfirmed">No answer. Yours may have arrived.</string>
 </resources>
