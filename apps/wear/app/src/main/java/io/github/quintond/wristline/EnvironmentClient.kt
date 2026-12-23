@@ -61,9 +61,10 @@ internal class RefusedException(val reason: Reason, message: String) : Exception
   /**
    * [CLOCK]: the watch is over five minutes off, which pairing again does not solve. [SPEECH]: the
    * environment cannot turn speech into text until someone installs a model there, if it ever can.
-   * [HOUR]: the pairing code gave a sign-in that ends after an hour.
+   * [HOUR]: the pairing code gave a sign-in that ends after an hour. [MODEL]: no agent there is
+   * ready to work.
    */
-  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH, HOUR }
+  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH, HOUR, MODEL }
 }
 
 /**
@@ -80,6 +81,13 @@ internal class EnvironmentClient(
   /** Sends one request over a socket of its own and returns the value of its answer. */
   @Synchronized
   fun request(method: String, payload: JSONObject): Any? = signedIn { _ -> send(method, payload) }
+
+  /** Returns the projects as the environment encodes them, archived ones included. */
+  @Synchronized
+  fun projects(): JSONArray = signedIn { _ ->
+    val request = signed("GET", pairing.address.at("api/projects")).build()
+    answer(http.newCall(request), "projects", ::refusal).getJSONArray("projects")
+  }
 
   /**
    * Returns the words in a [recording] of [VoiceRecorder], or nothing if there are none. The
