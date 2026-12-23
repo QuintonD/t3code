@@ -1,6 +1,7 @@
 package io.github.quintond.wristline
 
 import androidx.annotation.StringRes
+import java.io.File
 import java.io.IOException
 import org.json.JSONException
 import org.json.JSONObject
@@ -144,6 +145,9 @@ internal fun drawn(text: String) =
     if (it.groups[1] != null) it.value else "U+%04X".format(it.value.codePointAt(0))
   }
 
+/** The answer to one question: a text or a list of texts. */
+internal class Given(val value: Any, val recording: File? = null)
+
 /**
  * An answer to one request. The environment applies it once however often it is sent, and refuses
  * it when the request was closed in the meantime. [done] is what to say once it arrived.
@@ -152,7 +156,9 @@ internal class Answer private constructor(
   ask: Ask,
   @StringRes val done: Int,
   field: String,
-  value: Any
+  value: Any,
+  /** They hold what was spoken for it, and can go once it arrived. */
+  val recordings: List<File> = emptyList()
 ) {
   constructor(approval: Approval, approves: Boolean) : this(
     approval,
@@ -161,9 +167,16 @@ internal class Answer private constructor(
     if (approves) "accept" else "decline"
   )
 
-  /** [answers] has the text or the list of texts for each question, by its ID. */
-  constructor(questions: Questions, answers: Map<String, Any>) :
-    this(questions, R.string.answered, "answers", JSONObject(answers))
+  /** [given] has an answer for each of the [questions], or nothing for one that was skipped. */
+  constructor(questions: Questions, given: List<Given?>) : this(
+    questions,
+    R.string.answered,
+    "answers",
+    JSONObject().apply {
+      for ((question, answer) in questions.list.zip(given)) put(question.id, answer?.value)
+    },
+    given.mapNotNull { it?.recording }
+  )
 
   val requestId = ask.requestId
   private val command = JSONObject()

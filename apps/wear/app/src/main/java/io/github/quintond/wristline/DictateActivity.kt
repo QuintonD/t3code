@@ -37,7 +37,7 @@ internal class Running : ViewModel() {
  * always-on display keeps this screen visible while the watch dozes, and it goes on listening.
  * Once it was stopped as asked, [SendActivity] takes over.
  */
-class DictateActivity : ComponentActivity() {
+open class DictateActivity : ComponentActivity() {
   private var state by mutableStateOf<DictationState>(DictationState.Starting)
   private val running by viewModels<Running>()
 
@@ -167,9 +167,13 @@ class DictateActivity : ComponentActivity() {
 
   /** After a kill there may be no sound in it, and from home it may be sent or deleted already. */
   private fun send() {
-    recording?.takeIf { it.length() > 0 }?.let { startActivity(SendActivity.intent(this, it)) }
+    recording?.takeIf { it.length() > 0 }?.let(::handOver)
     // Not kept below it, because the next press of the button would then close the send screen.
     finish()
+  }
+
+  protected open fun handOver(recording: File) {
+    startActivity(SendActivity.intent(this, recording))
   }
 
   private fun openSettings() {

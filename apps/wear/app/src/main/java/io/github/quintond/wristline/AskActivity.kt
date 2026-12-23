@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import java.io.File
 
 /** Shows what an agent waits for, and takes the answer. */
 class AskActivity : ComponentActivity() {
@@ -32,10 +34,26 @@ class AskActivity : ComponentActivity() {
     viewModelFactory { initializer { AskModel(application, environmentId, threadId) } }
   }
 
+  private val say = registerForActivityResult(StartActivityForResult()) { result ->
+    result.data?.run {
+      val recording = File(getStringExtra(SayActivity.RECORDING)!!)
+      model.hear(getStringExtra(SayActivity.ASKED)!!, recording)
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val title = intent.getStringExtra(TITLE)!!
-    setContent { WristlineTheme { AskScreen(model, title, onDone = ::finish) } }
+    setContent {
+      WristlineTheme {
+        AskScreen(
+          model,
+          title,
+          onSay = { say.launch(SayActivity.intent(this, it)) },
+          onDone = ::finish
+        )
+      }
+    }
   }
 
   internal companion object {
@@ -52,7 +70,12 @@ class AskActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AskScreen(model: AskModel, title: String, onDone: () -> Unit) {
+private fun AskScreen(
+  model: AskModel,
+  title: String,
+  onSay: (asked: String) -> Unit,
+  onDone: () -> Unit
+) {
   when (val state = model.state) {
     AskState.Loading -> ScrollingColumn { Announced(stringResource(R.string.loading)) }
     AskState.Sending -> ScrollingColumn { Announced(stringResource(R.string.sending)) }
@@ -60,7 +83,7 @@ private fun AskScreen(model: AskModel, title: String, onDone: () -> Unit) {
     is AskState.Open -> key(state) {
       when (val ask = state.ask) {
         is Approval -> Request(title, ask, state.refusal) { model.send(Answer(ask, it)) }
-        is Questions -> QuestionScreen(title, ask, state.refusal) { model.send(Answer(ask, it)) }
+        is Questions -> QuestionScreen(model, title, state, ask, onSay)
       }
     }
     is AskState.Unsure ->

@@ -29,6 +29,8 @@
 
     <activity android:name=".AskActivity" />
 
+    <activity android:name=".SayActivity" />
+
     <activity
         android:name=".SendActivity"
         android:launchMode="singleTop" />

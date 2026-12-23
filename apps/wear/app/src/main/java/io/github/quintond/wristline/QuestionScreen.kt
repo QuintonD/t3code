@@ -21,15 +21,15 @@ import androidx.wear.compose.material3.Text
 /** One question after the other. The last answer sends them all, and Back returns to the one before. */
 @Composable
 internal fun QuestionScreen(
+  model: AskModel,
   title: String,
+  open: AskState.Open,
   questions: Questions,
-  refusal: String?,
-  onAnswer: (Map<String, Any>) -> Unit
+  onSay: (asked: String) -> Unit
 ) {
-  // Null is a question that was passed over.
-  var answers by remember { mutableStateOf(emptyList<Any?>()) }
+  val answers = open.given
   val question = questions.list.getOrNull(answers.size)
-  BackHandler(enabled = answers.isNotEmpty()) { answers = answers.dropLast(1) }
+  BackHandler(enabled = answers.isNotEmpty()) { open.given = answers.dropLast(1) }
   if (question == null || !questions.canAnswer) {
     ScrollingColumn {
       Detail(title)
@@ -39,17 +39,19 @@ internal fun QuestionScreen(
     return
   }
   val isLast = answers.size == questions.list.lastIndex
-  val onNext = { answer: Any? ->
-    val all = answers + answer
-    if (isLast) {
-      onAnswer(questions.list.map(Question::id).zip(all).mapNotNull(::given).toMap())
-    } else {
-      answers = all
-    }
+  val onNext = { answer: Given? ->
+    open.given = answers + answer
+    if (isLast) model.send(Answer(questions, open.given))
+  }
+  val asked = "${questions.requestId} ${question.id}"
+  val spoken = model.spoken?.takeIf { it.asked == asked }
+  if (spoken != null) {
+    SpokenAnswer(model, question, spoken, isLast, onNext)
+    return
   }
   key(question) {
     ScrollingColumn {
-      refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
+      open.refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
       Detail(if (questions.list.size == 1) title else "${answers.size + 1}/${questions.list.size}")
       Announced(question.text)
       if (question.takesSeveral) {
@@ -57,9 +59,14 @@ internal fun QuestionScreen(
       } else {
         for (choice in question.choices) {
           FilledTonalButton(
-            onClick = { onNext(question.answer(listOf(choice))) },
+            onClick = { onNext(question.answer(listOf(choice))?.let(::Given)) },
             modifier = Modifier.fillMaxWidth()
           ) { Label(choice) }
+        }
+      }
+      if (question.takesWords) {
+        Button(onClick = { onSay(asked) }, modifier = Modifier.fillMaxWidth()) {
+          Centred(R.string.say_answer)
         }
       }
       if (question.canSkip) {
@@ -71,10 +78,44 @@ internal fun QuestionScreen(
   }
 }
 
-private fun given(answer: Pair<String, Any?>) = answer.second?.let { answer.first to it }
+/** The words are shown before they are sent, because they may have been misheard. */
+@Composable
+private fun SpokenAnswer(
+  model: AskModel,
+  question: Question,
+  spoken: Spoken,
+  isLast: Boolean,
+  onNext: (Given) -> Unit
+) {
+  BackHandler(onBack = model::forgetWords)
+  if (spoken.problem == null && spoken.words == null) KeepAwake()
+  ScrollingColumn {
+    if (spoken.problem != null) {
+      Announced(stringResource(spoken.problem))
+      Button(onClick = { model.hear(spoken.asked, spoken.recording) }) {
+        Text(stringResource(R.string.try_again))
+      }
+    } else if (spoken.words != null) {
+      Detail(question.text)
+      Announced(spoken.words)
+      Button(
+        onClick = {
+          model.forgetWords()
+          onNext(Given(spoken.words, spoken.recording))
+        },
+        modifier = Modifier.fillMaxWidth()
+      ) { Centred(if (isLast) R.string.send else R.string.next) }
+    } else {
+      Announced(stringResource(R.string.send_transcribing))
+    }
+    FilledTonalButton(onClick = model::forgetWords, modifier = Modifier.fillMaxWidth()) {
+      Centred(R.string.cancel)
+    }
+  }
+}
 
 @Composable
-private fun Several(question: Question, isLast: Boolean, onNext: (Any?) -> Unit) {
+private fun Several(question: Question, isLast: Boolean, onNext: (Given?) -> Unit) {
   var picked by remember { mutableStateOf(emptyList<Choice>()) }
   for (choice in question.choices) {
     CheckboxButton(
@@ -85,7 +126,7 @@ private fun Several(question: Question, isLast: Boolean, onNext: (Any?) -> Unit)
   }
   val answer = question.answer(picked)
   Button(
-    onClick = { onNext(answer) },
+    onClick = { onNext(answer?.let(::Given)) },
     modifier = Modifier.fillMaxWidth(),
     enabled = answer != null
   ) { Centred(if (isLast) R.string.send else R.string.next) }

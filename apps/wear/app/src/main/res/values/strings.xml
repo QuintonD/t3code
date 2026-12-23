@@ -83,7 +83,8 @@
   <string name="next">Next</string>
   <string name="send">Send</string>
   <string name="skip">Skip</string>
-  <string name="question_elsewhere">This one needs words or a bigger screen. Answer it in T3 Code.</string>
+  <string name="question_elsewhere">This one needs a bigger screen. Answer it in T3 Code.</string>
+  <string name="say_answer">Say an answer</string>
   <string name="approval_unreadable">This watch cannot show all of it. Open the thread in T3 Code to approve.</string>
   <string name="approval_elsewhere">Open the thread in T3 Code to answer.</string>
   <string name="approval_closed">No longer open. It was answered or closed elsewhere.</string>

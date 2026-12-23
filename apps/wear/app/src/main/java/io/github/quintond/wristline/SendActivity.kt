@@ -251,7 +251,7 @@ internal fun Detail(text: String) {
 
 /** Asleep, the watch would lose its connection halfway. */
 @Composable
-private fun KeepAwake() {
+internal fun KeepAwake() {
   val view = LocalView.current
   DisposableEffect(view) {
     view.keepScreenOn = true

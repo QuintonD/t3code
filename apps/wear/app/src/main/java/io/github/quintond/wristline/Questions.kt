@@ -26,8 +26,15 @@ internal class Question(saved: JSONObject) {
   /** It can be left without an answer. Leaving one with several choices is an answer: none. */
   val canSkip = !takesSeveral && required == false
 
-  /** Without choices it takes words, which this watch cannot give yet. */
-  val canAnswer = (choices.isNotEmpty() || canSkip) && choices.none(Choice::hasPreview)
+  /**
+   * Words cannot stand in for choices that have to be made, and would replace a proposed text that
+   * this watch does not show.
+   */
+  val takesWords = (saved.isNull("allowCustomAnswer") || saved.optBoolean("allowCustomAnswer")) &&
+    !(takesSeveral && required == true && !saved.isNull("minSelections")) &&
+    saved.isNull("initialAnswer")
+  val canAnswer = (choices.isNotEmpty() || canSkip || takesWords) &&
+    choices.none(Choice::hasPreview)
 
   /** Returns nothing while more has to be picked. */
   fun answer(picked: List<Choice>): Any? = when {

@@ -14,8 +14,8 @@ or you delete it: open **Wristline** and choose **Send recording** to send it la
 needs a speech model.
 
 **Wristline** lists the threads that wait for you. Open one to read what the agent asks, then
-**Approve** or **Decline**, or tap an answer to its question. A request that was answered elsewhere
-is not answered again. What is too long to read on a watch can only be declined there.
+**Approve** or **Decline**, or tap or say an answer to its question. A request that was answered
+elsewhere is not answered again. What is too long to read on a watch can only be declined there.
 
 On Wear OS 4 and later the words appear while you speak, if the watch has an on-device speech
 recognizer with your language installed. It is asked to work offline. Without one the screen shows
