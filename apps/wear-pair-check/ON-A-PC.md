@@ -2,12 +2,12 @@
 
 **Take the newest commit of the branch.** In `a7006a6ea5` the script starts itself without end at its first use of Python and can fill the memory of the PC. Repaired in `32cb4a1ff0`.
 
-Branch `lead/wear-pair-keep-check` on github.com/QuintonD/t3code: `apps/wear` is that of `lead/wear-pair-screen` (`f89970d591`), plus this folder. Never merge it.
+Branch `lead/wear-pair-keep-check` on github.com/QuintonD/t3code: `apps/wear` is that of `lead/wear-pair-screen` (`11bc2da14d`), plus this folder. Never merge it.
 Needs what the last check needed (Android SDK 36, any Node from 22, python3, `ANDROID_HOME`), but no T3 Code server and no `vp i`: `server.mjs` stands in for the computer.
 If Python is not called `python3` there, set `PYTHON` to its path.
 
 1. From the root of a clone: `git fetch origin lead/wear-pair-keep-check && git worktree add --detach ../t3code-keep FETCH_HEAD && cd ../t3code-keep`.
-   Check: `git rev-parse HEAD:apps/wear` says `629441904823fce6d05eb01cd506abfc8e39d5b4`. Build: `(cd apps/wear && ./gradlew --no-daemon :app:assembleDebug)`.
+   Check: `git rev-parse HEAD:apps/wear` says `e47543b79a65c46446849d1e31631b59a9542383`. Build: `(cd apps/wear && ./gradlew --no-daemon :app:assembleDebug)`.
 2. Emulator as before: Wear OS 6, small round (384x384), port 5580. The script installs over Wristline there.
 3. From the root of that checkout, about 5 minutes, all parts in this order:
 
