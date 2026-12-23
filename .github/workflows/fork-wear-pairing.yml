@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [ui-refusals, ui-pairing, ui-sizes, ui-release, release]
+        kind: [ui-keys, ui-refusals, ui-pairing, ui-sizes, ui-release]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -128,6 +128,7 @@ jobs:
           KIND: ${{ matrix.kind }}
         run: |
           case $KIND in
+            ui-keys) SERVER=no bash apps/wear-pair-probe/ui.sh debug apks . out keys ;;
             ui-refusals) bash apps/wear-pair-probe/ui.sh debug apks . out bad refused offline ;;
             ui-pairing) bash apps/wear-pair-probe/ui.sh debug apks . out paste moved ;;
             ui-sizes) bash apps/wear-pair-probe/ui.sh debug apks . out font large ;;

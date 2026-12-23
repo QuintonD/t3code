@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ui.sh <debug|release> <folder with plain.apk and probe-release.apk> <repo with server deps> <new work folder> <part...>
 # Drives the pairing screen by touch and keyboard on a running emulator, against a dev server (Replay, no logins).
-# SERVER=no leaves the server out, which fits on Parasite: only bad, offline, font and large work then. Parts: bad paste moved refused offline font large. Release has no run-as, so there only the screen is compared; it runs the probe,
+# SERVER=no leaves the server out, which fits on Parasite: only keys, bad, offline, font and large work then. Parts: keys bad paste moved refused offline font large. Release has no run-as, so there only the screen is compared; it runs the probe,
 # since the real release refuses plain HTTP. Prints its pictures as base64 lines "IMG <name> <data>": shots.sh turns a log back into files.
 set -u
 kind=$1; K=$(cd "$2" && pwd); D=$(cd "$3" && pwd); mkdir -p "$4"; O=$(cd "$4" && pwd); shift 4
@@ -16,7 +16,7 @@ import sys, re, xml.etree.ElementTree as E
 try: root = E.parse(sys.argv[1]).getroot()
 except Exception: sys.exit(1)
 for n in root.iter("node"):
-    if sys.argv[2] in (n.get("text"), n.get("content-desc")) or (sys.argv[2][-1] == "*" and (n.get("text") or "").startswith(sys.argv[2][:-1])):
+    if sys.argv[2] in (n.get("text"), n.get("content-desc")) or (sys.argv[2] == "[sS]ad" and (n.get("text") or "").strip().lower() == "sad") or (sys.argv[2][-1] == "*" and (n.get("text") or "").startswith(sys.argv[2][:-1])):
         a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
         if d - b > 8: print((a + c) // 2, (b + d) // 2); sys.exit(0)
 sys.exit(1)
@@ -58,6 +58,10 @@ moved_part() { local c; [ $kind = release ] || [ "$(address)" = "$B:13872/" ] ||
 refused_part() { local c before; before=$(saved); form; type "Link or address" "$B:13872/#token=ABCD2345EFGH"; hide; tap "Pair"; see "a wrong code" "That code is wrong*"; shot refused
   c=$(code $R); form; type "Link or address" "$B:13872/#token=$c"; hide; tap "Pair"; see "a code that can only read" "The computer does not let*"; shot reader
   c=$(grep -oE 'pair#token=[0-9A-Z]+' "$O/server.log" | head -1 | cut -d= -f2); echo "$c" >> "$O/codes"; form; type "Link or address" "$B:13872/#token=$c"; hide; tap "Pair"; see "the code a server starts with" "That code signs in for one hour*"; shot hour; is "pairings untouched" "$(saved)" "$before"; }
+# Real taps on Gboard's keys (s, a, d on a 384 px screen), and adb's own typing, then the tick or Back: the form must still hold the text.
+keys_part() { local way end want; for way in taps adb; do for end in tick back; do form; tap "Link or address"; sleep 1.5; want=sad
+  if [ $way = taps ]; then for xy in "76 224" "38 224" "114 224"; do adb shell input tap $xy; sleep 0.5; done; else adb shell "input text sad"; fi; sleep 0.7; shot keys-$way-$end
+  [ $end = tick ] && hide || adb shell input keyevent BACK; sleep 1.2; see "text by $way stays after $end" "[sS]ad"; shot keys-$way-$end-after; done; done; }
 offline_part() { form; type "Link or address" "$B:13899/#token=ABCD2345EFGH"; hide; tap "Pair"; see "no server there" "T3 Code did not answer*"; shot offline; }
 font_part() { form; type "Link or address" "studio.example"; hide; adb shell settings put system font_scale 1.24; sleep 2; see "a new font size keeps what was typed" "studio.example"; shot font; adb shell settings put system font_scale 1.0; }
 large_part() { adb shell "settings put system font_scale 1.24"; sleep 2; form; shot large-text; dump; at "Pair" >/dev/null || tap "Pair"; shot large-text-end; adb shell settings put system font_scale 1.0; sleep 2
