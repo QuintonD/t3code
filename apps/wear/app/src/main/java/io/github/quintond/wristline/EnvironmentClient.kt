@@ -86,7 +86,8 @@ internal class EnvironmentClient(
   @Synchronized
   fun projects(): JSONArray = signedIn { _ ->
     val request = signed("GET", pairing.address.at("api/projects")).build()
-    answer(http.newCall(request), "projects", ::refusal).getJSONArray("projects")
+    answer(http.newCall(request), "projects", ::refusal).optJSONArray("projects")
+      ?: throw IOException(UNREADABLE)
   }
 
   /**
