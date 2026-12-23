@@ -167,7 +167,8 @@ internal class SendModel private constructor(application: Application, val recor
     attempt({ SendState.Unsure(it ?: R.string.send_unconfirmed) }) {
       val start = ThreadStart.load(saved)
       try {
-        start.send(pairings.client(start.environmentId)) { recording.delete() }
+        val threadId = start.send(pairings.client(start.environmentId)) { recording.delete() }
+        FollowService.start(getApplication(), start.environmentId, threadId)
         SendState.Started
       } catch (error: AnsweredException) {
         SendState.Unsure(R.string.send_answered, error.message)

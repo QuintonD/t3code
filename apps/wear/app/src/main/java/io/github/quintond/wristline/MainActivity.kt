@@ -59,6 +59,7 @@ private fun HomeScreen(
       textAlign = TextAlign.Center
     )
     WaitingThreads(model, onAsk)
+    if (model.isActive || FollowService.isRunning) FollowButton()
     Button(onClick = onDictate) { Text(stringResource(R.string.dictate)) }
     for (recording in model.unsent) {
       FilledTonalButton(onClick = { onSend(recording) }) {

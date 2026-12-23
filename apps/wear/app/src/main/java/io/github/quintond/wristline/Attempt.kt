@@ -2,11 +2,17 @@ package io.github.quintond.wristline
 
 import io.github.quintond.wristline.RefusedException.Reason
 import java.io.IOException
+import org.json.JSONException
 
-/** [failed] gets the text for the reason, or nothing when the environment could not be reached. */
+/**
+ * [failed] gets the text for the reason, or nothing when the environment could not be reached or
+ * made no sense.
+ */
 internal fun <T> attempt(failed: (reason: Int?) -> T, action: () -> T): T = try {
   action()
 } catch (_: IOException) {
+  failed(null)
+} catch (_: JSONException) {
   failed(null)
 } catch (error: RefusedException) {
   failed(

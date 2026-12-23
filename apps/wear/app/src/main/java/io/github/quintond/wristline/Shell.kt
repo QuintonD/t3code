@@ -1,0 +1,151 @@
+package io.github.quintond.wristline
+
+import java.io.IOException
+import org.json.JSONObject
+
+/** Kinds that no T3 Code app shows as something to answer. */
+internal val OTHER_KINDS = setOf("auth_refresh", "dynamic_tool_call")
+
+private val BUSY = setOf("queued", "preparing", "starting", "running", "waiting")
+
+/** As often a server that was left running as something to wait for, unless the agent says so. */
+private val BACKGROUND = setOf("command", "monitor")
+
+/**
+ * A thread that waits until the user approves something, answers a question or, if [isElsewhere],
+ * does what needs a keyboard or a browser.
+ */
+internal data class Waiting(
+  val environmentId: String,
+  val threadId: String,
+  val requestId: String,
+  val title: String,
+  val project: String?,
+  val isQuestion: Boolean,
+  val isElsewhere: Boolean
+)
+
+/** A thread whose agent stopped by itself, after the run [runId]. */
+internal class Ended(
+  val environmentId: String,
+  val threadId: String,
+  val runId: String?,
+  val title: String,
+  val hasFailed: Boolean,
+  val error: String?
+)
+
+/** What an environment tells of its threads: a [snapshot], and then each change to it. */
+internal class Shell(private val environmentId: String, snapshot: JSONObject) {
+  val sequence = snapshot.optLong("snapshotSequence")
+  private val projects = snapshot.optJSONArray("projects").objects()
+    .associateTo(HashMap()) { it.getString("id") to it.text("title") }
+  private val threads = snapshot.getJSONArray("threads").objects()
+    .associateByTo(HashMap()) { it.getString("id") }
+
+  fun apply(change: JSONObject) {
+    when (change.getString("kind")) {
+      "thread.updated" -> {
+        val thread = change.getJSONObject("thread")
+        val id = thread.getString("id")
+        if (change.text("location") == "active") threads[id] = thread else threads.remove(id)
+      }
+      "thread.patched" -> {
+        val patch = change.getJSONObject("patch")
+        val thread = threads[change.getString("threadId")]
+        patch.keys().forEach { thread?.put(it, patch.get(it)) }
+      }
+      "thread.removed" -> threads.remove(change.getString("threadId"))
+      "project.updated" -> change.getJSONObject("project").let {
+        projects[it.getString("id")] = it.text("title")
+      }
+      "snapshot-required" -> throw IOException("The environment lost track of what was sent.")
+      // Snapshots here only repeat the projects, with an empty list of threads.
+    }
+  }
+
+  /** The threads that wait for the user, longest waiting first. */
+  fun waiting(): List<Waiting> = threads.values
+    .mapNotNull { thread -> need(thread)?.let { thread to it } }
+    .sortedBy { (_, request) -> request.text("createdAt") }
+    .map { (thread, request) ->
+      Waiting(
+        environmentId,
+        thread.getString("id"),
+        request.getString("id"),
+        drawn(thread.getString("title")),
+        projects[thread.text("projectId")]?.let(::drawn),
+        isQuestion = request.text("kind") == QUESTION,
+        isElsewhere = request.optBoolean("userOnly")
+      )
+    }
+
+  /** The threads with an agent at work. */
+  fun busy(): Set<String> = threads.filterValues(::isBusy).keys.toSet()
+
+  /** Those of the threads that [were] busy whose end is news, by the rules of T3 Code's alerts. */
+  fun ended(were: Set<String>): List<Ended> = were.mapNotNull(threads::get)
+    .filter { !isBusy(it) && need(it) == null }
+    .filter { isListed(it) && it.text("settledOverride") != "settled" }
+    .mapNotNull { thread ->
+      val hasFailed = thread.text("status") == "failed"
+      val isDone = thread.text("status") == "completed" &&
+        !thread.optBoolean("latestRunStopRequested") && !thread.optBoolean("latestRunQuiet")
+      Ended(
+        environmentId,
+        thread.getString("id"),
+        thread.text("latestRunId"),
+        drawn(thread.getString("title")),
+        hasFailed,
+        thread.text("lastError")
+      ).takeIf { hasFailed || isDone }
+    }
+
+  /** What the [thread] needs from the user, by the same rules: a request, or work that waits. */
+  private fun need(thread: JSONObject): JSONObject? {
+    val request = thread.optJSONObject("pendingRuntimeRequest")?.takeIf {
+      val isForUser = it.optBoolean("userOnly") || it.text("kind") != QUESTION
+      // The agent that started a subagent answers its questions.
+      it.text("kind") !in OTHER_KINDS && (isForUser || !isSubagent(thread))
+    }
+    if (request != null) return request
+    return thread.optJSONArray("pendingBackgroundTasks").objects()
+      .filter { it.optBoolean("needsUserAction") }
+      .map {
+        val since = it.text("needsUserActionAt").orEmpty()
+        JSONObject()
+          .put("id", "${it.getString("taskId")}@$since")
+          .put("createdAt", since)
+          .put("userOnly", true)
+      }
+      .maxByOrNull { it.getString("createdAt") + it.getString("id") }
+  }
+
+  private fun isBusy(thread: JSONObject): Boolean {
+    val status = thread.text("activityRunStatus") ?: thread.text("status")
+    if (status != "completed") return status in BUSY
+    return thread.optJSONArray("pendingBackgroundTasks").objects().any { task ->
+      val kind = task.text("kind")
+      val wakes = kind == "monitor" && thread.optBoolean("latestRunBackgroundWake") &&
+        !task.getString("taskId").startsWith("pull-request-watch:")
+      task.optBoolean("awaited") || kind !in BACKGROUND || wakes
+    }
+  }
+
+  /** The others show in the thread that started them, which tells how they went. */
+  private fun isListed(thread: JSONObject): Boolean {
+    val lineage = thread.optJSONObject("lineage") ?: JSONObject()
+    return !isSubagent(thread) && !lineage.optBoolean("sideChat") &&
+      !lineage.optBoolean("workflowStep") && thread.isNull("delegatedFrom")
+  }
+
+  private fun isSubagent(thread: JSONObject) =
+    thread.optJSONObject("lineage")?.text("relationshipToParent") == "subagent"
+}
+
+/** Blocks its thread. */
+internal fun EnvironmentClient.shell() =
+  Shell(environmentId, read(listOf("shell"), "threads", "omitIdleSubagents", "omitOlderSettled"))
+
+/** Blocks its thread. */
+internal fun EnvironmentClient.waiting(): List<Waiting> = shell().waiting()

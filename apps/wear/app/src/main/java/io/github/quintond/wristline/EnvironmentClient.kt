@@ -36,6 +36,7 @@ private const val NO_ANSWER = "The environment failed to answer."
 private const val UNREADABLE = "The environment sent an unreadable answer."
 private const val TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 private const val PAIRING_CODE_TYPE = "urn:t3:params:oauth:token-type:environment-bootstrap"
+private val ACKNOWLEDGED = JSONObject().put("_tag", "Ack").put("requestId", "1")
 private val SCOPES = listOf("orchestration:read", "orchestration:operate")
 
 /** What T3 Code itself uses until the user changes it (`DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS`). */
@@ -84,9 +85,45 @@ internal class EnvironmentClient(
 ) {
   val environmentId get() = pairing.environmentId
 
+  @Volatile private var following: WebSocket? = null
+
+  @Volatile private var isClosed = false
+
   /** Sends one request over a socket of its own and returns the value of its answer. */
   @Synchronized
   fun request(method: String, payload: JSONObject): Any? = signedIn { _ -> send(method, payload) }
+
+  /**
+   * Passes on what changes in the threads after [sequence], until the connection ends, which is
+   * always an exception. [onSign] runs whenever the environment gives a sign of life, about every
+   * 20 seconds. Only that tells a dead connection, and [close] ends one.
+   */
+  @Synchronized
+  fun follow(sequence: Long, onSign: () -> Unit, onChange: (JSONObject) -> Unit): Nothing =
+    signedIn { _ ->
+      val from = JSONObject()
+        .put("afterSequence", sequence)
+        .put("httpSnapshotFallback", true)
+        .put("acceptShellDeltas", true)
+      val reply = Reply(message("orchestration.subscribeShell", from), onSign, onChange)
+      val socket = quiet.newWebSocket(socketRequest(), reply)
+      following = socket
+      try {
+        if (isClosed) throw IOException("Nobody follows this environment any more.")
+        reply.exit.get().valueOrThrow()
+        throw IOException("The environment ended the connection.")
+      } catch (error: ExecutionException) {
+        throw error.cause ?: error
+      } finally {
+        socket.cancel()
+      }
+    }
+
+  /** Ends [follow] from another thread, for good. */
+  fun close() {
+    isClosed = true
+    following?.cancel()
+  }
 
   /** Returns the projects as the environment encodes them, archived ones included. */
   @Synchronized
@@ -167,19 +204,23 @@ internal class EnvironmentClient(
     .header("Authorization", "DPoP ${pairing.token}")
     .header("DPoP", key.proof(method, "$route", pairing.token))
 
-  private fun send(method: String, payload: JSONObject): Any? {
+  private fun socketRequest(): Request {
     val route = pairing.address.at("ws")
-    val request = signed("GET", route)
+    return signed("GET", route)
       .url(route.newBuilder().addQueryParameter("orchestrationProtocol", "$PROTOCOL").build())
       .build()
-    val message = JSONObject()
-      .put("_tag", "Request")
-      .put("id", "1")
-      .put("tag", method)
-      .put("payload", payload)
-      .put("headers", JSONArray())
-    val reply = Reply("$message")
-    val socket = http.newWebSocket(request, reply)
+  }
+
+  private fun message(method: String, payload: JSONObject) = JSONObject()
+    .put("_tag", "Request")
+    .put("id", "1")
+    .put("tag", method)
+    .put("payload", payload)
+    .put("headers", JSONArray())
+
+  private fun send(method: String, payload: JSONObject): Any? {
+    val reply = Reply(message(method, payload))
+    val socket = http.newWebSocket(socketRequest(), reply)
     try {
       return reply.exit.get(REPLY_SECONDS, TimeUnit.SECONDS).valueOrThrow()
     } catch (error: ExecutionException) {
@@ -191,19 +232,28 @@ internal class EnvironmentClient(
     }
   }
 
-  private class Reply(private val message: String) : WebSocketListener() {
+  private class Reply(
+    private val message: JSONObject,
+    private val onSign: () -> Unit = {},
+    private val onValue: (JSONObject) -> Unit = {}
+  ) : WebSocketListener() {
     val exit = CompletableFuture<JSONObject>()
 
     override fun onOpen(webSocket: WebSocket, response: Response) {
-      webSocket.send(message)
+      webSocket.send("$message")
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {
+      onSign()
       try {
         val frames = JSONArray(if (text.startsWith("[")) text else "[$text]")
         for (index in 0 until frames.length()) {
           val frame = frames.getJSONObject(index)
           when (frame.getString("_tag")) {
+            "Chunk" -> {
+              frame.getJSONArray("values").objects().forEach(onValue)
+              webSocket.send("$ACKNOWLEDGED")
+            }
             "Exit" -> exit.complete(frame.getJSONObject("exit"))
             "Defect", "ClientProtocolError" -> exit.completeExceptionally(IOException(NO_ANSWER))
           }
@@ -212,6 +262,8 @@ internal class EnvironmentClient(
         exit.completeExceptionally(IOException(UNREADABLE))
       } catch (_: StackOverflowError) {
         exit.completeExceptionally(IOException(UNREADABLE))
+      } catch (error: IOException) {
+        exit.completeExceptionally(error)
       }
     }
 
@@ -254,6 +306,9 @@ internal class EnvironmentClient(
       .writeTimeout(0, TimeUnit.MINUTES)
       .readTimeout(0, TimeUnit.MINUTES)
       .build()
+
+    /** Without pings, which would wake the radio of a sleeping watch. The environment sends some. */
+    private val quiet = http.newBuilder().pingInterval(0, TimeUnit.SECONDS).build()
 
     /** Returns the ID of the environment that answers at [address], if this app can work with it. */
     fun identify(address: HttpUrl): String {

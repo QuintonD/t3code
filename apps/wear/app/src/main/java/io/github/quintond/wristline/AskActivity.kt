@@ -1,5 +1,6 @@
 package io.github.quintond.wristline
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -31,7 +32,11 @@ class AskActivity : ComponentActivity() {
   private val model by viewModels<AskModel> {
     val environmentId = intent.getStringExtra(ENVIRONMENT)!!
     val threadId = intent.getStringExtra(THREAD)!!
-    viewModelFactory { initializer { AskModel(application, environmentId, threadId) } }
+    val requestId = intent.getStringExtra(REQUEST)
+    val tapped = tapped()
+    viewModelFactory {
+      initializer { AskModel(application, environmentId, threadId, requestId, tapped) }
+    }
   }
 
   private val say = registerForActivityResult(StartActivityForResult()) { result ->
@@ -41,9 +46,14 @@ class AskActivity : ComponentActivity() {
     }
   }
 
+  private var isNew = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    isNew = savedInstanceState == null
     val title = intent.getStringExtra(TITLE)!!
+    // Now, because the content can wait until the watch is unlocked, and a tap before that is void.
+    val model = model
     setContent {
       WristlineTheme {
         AskScreen(
@@ -56,16 +66,44 @@ class AskActivity : ComponentActivity() {
     }
   }
 
+  /**
+   * What was tapped on a notification. It counts once: Android repeats the intent when it rebuilds
+   * this screen or the user finds it among the recent ones, and shows it behind a lock screen too.
+   */
+  private fun tapped(): Tapped? {
+    val isRepeated = !isNew || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+    val isLocked = getSystemService(KeyguardManager::class.java).isDeviceLocked
+    val text = intent.getStringExtra(TEXT)
+    if (isRepeated || isLocked || text == null) return null
+    val approves = intent.getBooleanExtra(APPROVES, false)
+    return Tapped(intent.getStringExtra(REQUEST)!!, text, approves)
+  }
+
   internal companion object {
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val TITLE = "title"
+    private const val REQUEST = "request"
+    private const val TEXT = "text"
+    private const val APPROVES = "approves"
 
-    fun intent(context: Context, waiting: Waiting): Intent =
+    /** [requestId] is the one to show, if the user was told which. */
+    fun intent(context: Context, waiting: Waiting, requestId: String? = null): Intent =
       Intent(context, AskActivity::class.java)
         .putExtra(ENVIRONMENT, waiting.environmentId)
         .putExtra(THREAD, waiting.threadId)
         .putExtra(TITLE, waiting.title)
+        .putExtra(REQUEST, requestId)
+        // Android ignores extras when it compares intents. It would show the screen of an older
+        // request again for the notification of a newer one.
+        .setIdentifier("${waiting.environmentId}/${waiting.threadId}/${waiting.requestId}")
+
+    /** Answers the [approval] that a notification showed, if it is still the same. */
+    fun intent(context: Context, waiting: Waiting, approval: Approval, approves: Boolean): Intent =
+      intent(context, waiting, approval.requestId)
+        .putExtra(TEXT, approval.whole)
+        .putExtra(APPROVES, approves)
+        .setIdentifier("${waiting.environmentId}/${approval.requestId}/$approves")
   }
 }
 
@@ -106,7 +144,7 @@ private fun Request(
     refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
     Detail(title)
     Text(
-      approval.app ?: stringResource(question(approval.kind)),
+      approval.app ?: stringResource(titleOf(approval.kind)),
       style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center
     )
@@ -141,7 +179,7 @@ internal fun Centred(text: Int) {
   Text(stringResource(text), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 }
 
-private fun question(kind: String) = when (kind) {
+internal fun titleOf(kind: String) = when (kind) {
   "command" -> R.string.approve_command
   "file-read" -> R.string.approve_read
   "file-change" -> R.string.approve_change

@@ -20,7 +20,12 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
 
   private var answers by mutableStateOf(emptyMap<String, Reply>())
   private var asked = emptySet<String>()
-  val waiting get() = paired.flatMap { answers[it.environmentId]?.waiting.orEmpty() }
+  val waiting
+    get() = paired.flatMap { answers[it.environmentId]?.waiting.orEmpty() }
+      .filterNot(Waiting::isElsewhere)
+
+  /** Whether an agent may need the user soon. */
+  val isActive get() = answers.values.any { it.isActive }
 
   // These two are said, because silence would read as "nothing waits for you".
   val isAsking get() = paired.any { it.environmentId !in answers }
@@ -37,7 +42,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
     for (id in paired.map(Pairing::environmentId) - asked) {
       asked += id
       thread {
-        val answer = attempt({ Reply(null, it) }) { Reply(pairings.client(id).waiting()) }
+        val answer = attempt({ Reply(null, it) }) { Reply(pairings.client(id).shell()) }
         main.post {
           asked -= id
           answers += id to answer
@@ -47,5 +52,8 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   }
 
   /** Without [waiting] the environment did not answer, or refused for the reason in [problem]. */
-  private class Reply(val waiting: List<Waiting>?, @StringRes val problem: Int? = null)
+  private class Reply(shell: Shell?, @StringRes val problem: Int? = null) {
+    val waiting = shell?.waiting()
+    val isActive = !waiting.isNullOrEmpty() || !shell?.busy().isNullOrEmpty()
+  }
 }

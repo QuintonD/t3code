@@ -130,16 +130,22 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       Detail(stringResource(R.string.start_over_warning))
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
     }
-    SendState.Started -> Done(R.string.send_started, model.recording, onDone)
+    SendState.Started -> Done(R.string.send_started, model.recording, onDone) { FollowButton() }
     SendState.Gone -> Done(R.string.send_gone, model.recording, onDone)
   }
 }
 
 @Composable
-private fun Done(text: Int, recording: File, onDone: () -> Unit) = ScrollingColumn {
+private fun Done(
+  text: Int,
+  recording: File,
+  onDone: () -> Unit,
+  more: @Composable () -> Unit = {}
+) = ScrollingColumn {
   Announced(stringResource(text))
   Detail(recordedAt(recording))
   Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+  more()
 }
 
 /** Tight, so that the smallest round screen shows both choices and the button without scrolling. */

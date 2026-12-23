@@ -44,11 +44,19 @@ internal class Spoken(
   @StringRes val problem: Int? = null
 )
 
-/** Shows what one thread waits for and sends the answer, never later than the user asked for. */
+/** A decision on a request that a notification showed with this [text], which was all of it. */
+internal class Tapped(val requestId: String, val text: String, val approves: Boolean)
+
+/**
+ * Shows what one thread waits for, the request [shownId] before any other, and sends the answer,
+ * never later than the user asked for.
+ */
 internal class AskModel(
   application: Application,
   private val environmentId: String,
-  private val threadId: String
+  private val threadId: String,
+  private val shownId: String? = null,
+  tapped: Tapped? = null
 ) : AndroidViewModel(application) {
   var state by mutableStateOf<AskState>(AskState.Loading)
     private set
@@ -58,25 +66,34 @@ internal class AskModel(
   private val main = Handler(Looper.getMainLooper())
 
   init {
-    load()
+    if (tapped == null) load() else answer(tapped)
   }
 
   fun load() = work(AskState.Loading) { read() }
 
+  /** Reads the request first. One that says something else by now is shown instead. */
+  private fun answer(tapped: Tapped) = work(AskState.Sending, tapped.requestId) {
+    val now = read(tapped.requestId)
+    val approval = (now as? AskState.Open)?.ask as? Approval
+    val isSame = approval?.whole == tapped.text
+    if (approval != null && isSame) deliver(Answer(approval, tapped.approves)) else now
+  }
+
   fun send(answer: Answer) {
     if (state !is AskState.Open && state !is AskState.Unsure) return
-    work(AskState.Sending) {
-      attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
-        try {
-          answer.send(pairings.client(environmentId))
-          answer.recordings.forEach(File::delete)
-          AskState.Answered(answer.done)
-        } catch (error: AnsweredException) {
-          read(answer.requestId, error.message)
-        }
+    work(AskState.Sending, answer.requestId) { deliver(answer) }
+  }
+
+  private fun deliver(answer: Answer): AskState =
+    attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
+      try {
+        answer.send(pairings.client(environmentId))
+        answer.recordings.forEach(File::delete)
+        AskState.Answered(answer.done)
+      } catch (error: AnsweredException) {
+        read(answer.requestId, error.message)
       }
     }
-  }
 
   /** The [recording] stays on home until an answer with its words arrived. */
   fun hear(asked: String, recording: File) {
@@ -108,18 +125,25 @@ internal class AskModel(
         emptyList()
       }
       val ask = if (requestId == null) {
-        open.firstOrNull()
+        open.find { it.requestId == shownId } ?: open.firstOrNull()
       } else {
         open.find { it.requestId == requestId }
       }
       ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed
     }
 
-  private fun work(during: AskState, action: () -> AskState) {
+  /** [requestId] is the one it is about, or nothing if about whatever the thread waits for. */
+  private fun work(during: AskState, requestId: String? = null, action: () -> AskState) {
     state = during
     thread {
       val next = action()
-      main.post { state = next }
+      main.post { settle(next, requestId) }
     }
+  }
+
+  private fun settle(next: AskState, requestId: String?) {
+    state = next
+    if (next !is AskState.Answered && next != AskState.Closed) return
+    Notices(getApplication()).clear(environmentId, threadId, requestId)
   }
 }

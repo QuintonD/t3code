@@ -1,0 +1,222 @@
+package io.github.quintond.wristline
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.annotation.StringRes
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
+
+/** What fits the smallest round watch together with a title and buttons. */
+private const val GLANCE_LENGTH = 80
+private const val GLANCE_LINES = 3
+private const val QUESTION_LENGTH = 500
+private const val SUMMARY_LENGTH = 140
+private const val REQUEST = "request"
+
+/** The notifications of this app: one for each thread that needs the user or has ended. */
+internal class Notices(private val context: Context) {
+  private val manager = context.getSystemService(NotificationManager::class.java)
+
+  init {
+    channel(Channel.WAITING, R.string.channel_waiting, NotificationManager.IMPORTANCE_HIGH)
+    channel(Channel.ENDED, R.string.channel_ended, NotificationManager.IMPORTANCE_DEFAULT)
+    channel(Channel.FOLLOWING, R.string.channel_following, NotificationManager.IMPORTANCE_LOW)
+  }
+
+  /** Says what [waiting] needs. Without [ask] its details are unknown, and opening it loads them. */
+  fun show(waiting: Waiting, ask: Ask?) {
+    val open = if (waiting.isElsewhere) {
+      Intent(context, MainActivity::class.java)
+    } else {
+      AskActivity.intent(context, waiting, waiting.requestId)
+    }
+    val notice = builder(Channel.WAITING, open)
+      .setContentTitle(context.getString(title(waiting, ask)))
+      .setSubText(listOfNotNull(waiting.project, waiting.title).joinToString(": "))
+      .addExtras(Bundle().apply { putString(REQUEST, waiting.requestId) })
+    when (ask) {
+      is Approval -> show(notice, open, waiting, ask)
+      is Questions -> {
+        notice.say(ask.glance())
+        val label = if (ask.canAnswer) R.string.reply else R.string.open
+        notice.addAction(0, context.getString(label), activity(open))
+      }
+      null -> notice.say(
+        if (waiting.isElsewhere) context.getString(R.string.approval_elsewhere) else waiting.title
+      )
+    }
+    manager.notify(tag(waiting.environmentId, waiting.threadId), WAITING, notice.build())
+  }
+
+  /** Only what shows as a whole can be approved here. For the rest the screen has room. */
+  private fun show(
+    notice: NotificationCompat.Builder,
+    open: Intent,
+    waiting: Waiting,
+    approval: Approval
+  ) {
+    val all = approval.whole
+    val fits = approval.text != null && all.length <= GLANCE_LENGTH &&
+      all.lines().size <= GLANCE_LINES
+    notice.say(
+      when {
+        approval.text == null -> context.getString(R.string.approval_unreadable)
+        fits -> all
+        else -> all.shortened(GLANCE_LENGTH)
+      }
+    )
+    if (!fits) notice.addAction(0, context.getString(R.string.open), activity(open))
+
+    fun offer(@StringRes label: Int, approves: Boolean) = notice.addAction(
+      NotificationCompat.Action.Builder(
+        0,
+        context.getString(label),
+        activity(AskActivity.intent(context, waiting, approval, approves))
+      ).setAuthenticationRequired(true).build()
+    )
+    if (fits && approval.canApprove) offer(R.string.approve, true)
+    if (fits && approval.canDecline) offer(R.string.decline, false)
+  }
+
+  /** [words] are the last of the agent, or what went wrong. */
+  fun show(ended: Ended, words: String?) {
+    val text = words?.let { drawn(summary(it)) }.orEmpty()
+    val notice = builder(Channel.ENDED, Intent(context, MainActivity::class.java))
+      .setContentTitle(ended.title)
+      .say(
+        when {
+          ended.hasFailed -> context.getString(R.string.ended_failed, text).trim()
+          text.isEmpty() -> context.getString(R.string.ended_done)
+          else -> text
+        }
+      )
+      .setAutoCancel(true)
+    manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
+  }
+
+  /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
+  fun showStopped(reason: String) = manager.notify(
+    reason,
+    STOPPED,
+    builder(Channel.WAITING, Intent(context, MainActivity::class.java))
+      .setContentTitle(context.getString(R.string.follow_stopped))
+      .say(reason)
+      .setAutoCancel(true)
+      .build()
+  )
+
+  fun clearStopped() = active(STOPPED).forEach { manager.cancel(it.tag, it.id) }
+
+  /** For when nobody follows [environmentId], or any without one: an answer would not clear them. */
+  fun clearWaiting(environmentId: String? = null) = active(WAITING)
+    .filter { environmentId == null || it.tag.startsWith(tag(environmentId, "")) }
+    .forEach { manager.cancel(it.tag, it.id) }
+
+  /** Leaves the notification of a newer request than [requestId], or clears any without one. */
+  fun clear(environmentId: String, threadId: String, requestId: String? = null) {
+    if (requestId != null && shown(environmentId)[threadId] != requestId) return
+    manager.cancel(tag(environmentId, threadId), WAITING)
+  }
+
+  /** The requests that are shown now, by thread. */
+  fun shown(environmentId: String): Map<String, String> = active(WAITING)
+    .filter { it.tag.startsWith(tag(environmentId, "")) }
+    .associate {
+      val request = it.notification.extras.getString(REQUEST).orEmpty()
+      it.tag.removePrefix(tag(environmentId, "")) to request
+    }
+
+  /** Shows on the watch face for as long as this app keeps a connection. */
+  fun following(text: String): Notification {
+    val stop = Intent(context, FollowService::class.java).setAction(FollowService.STOP)
+    val notice = builder(Channel.FOLLOWING, Intent(context, MainActivity::class.java))
+      .setContentTitle(context.getString(R.string.following))
+      .say(text)
+      .setOngoing(true)
+      .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .addAction(
+        0,
+        context.getString(R.string.stop),
+        PendingIntent.getService(context, 0, stop, PendingIntent.FLAG_IMMUTABLE)
+      )
+    OngoingActivity.Builder(context, FOLLOWING, notice)
+      .setStatus(Status.forPart(Status.TextPart(context.getString(R.string.following))))
+      .build()
+      .apply(context)
+    return notice.build()
+  }
+
+  private fun active(id: Int) = manager.activeNotifications.filter { it.id == id }
+
+  private fun title(waiting: Waiting, ask: Ask?) = when {
+    waiting.isElsewhere -> R.string.needs_you
+    waiting.isQuestion || ask is Questions -> R.string.has_question
+    ask is Approval -> titleOf(ask.kind)
+    else -> R.string.needs_approval
+  }
+
+  private fun Questions.glance() = list.joinToString("\n") { question ->
+    val choices = question.choices.joinToString(" / ") { it.label }
+    listOf(question.text, choices).filter(String::isNotEmpty).joinToString("\n")
+  }.shortened(QUESTION_LENGTH)
+
+  private fun NotificationCompat.Builder.say(text: String) =
+    setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+
+  private fun builder(channel: Channel, opens: Intent) =
+    NotificationCompat.Builder(context, channel.name)
+      .setSmallIcon(R.drawable.ic_notice)
+      .setContentIntent(activity(opens))
+
+  private fun activity(intent: Intent) = PendingIntent.getActivity(
+    context,
+    0,
+    intent,
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+  )
+
+  private fun channel(channel: Channel, @StringRes name: Int, importance: Int) =
+    manager.createNotificationChannel(
+      NotificationChannel(channel.name, context.getString(name), importance)
+    )
+
+  private fun tag(environmentId: String, threadId: String) = "$environmentId/$threadId"
+
+  private enum class Channel { WAITING, ENDED, FOLLOWING }
+
+  companion object {
+    const val FOLLOWING = 1
+    private const val WAITING = 2
+    private const val ENDED = 3
+    private const val STOPPED = 4
+
+    fun allowed(context: Context) =
+      NotificationManagerCompat.from(context).areNotificationsEnabled()
+  }
+}
+
+/** The first thing an agent says at the end is what it did. Its Markdown would show as signs. */
+internal fun summary(text: String): String {
+  val line = text.replace(Regex("(?s)```.*?(```|$)"), "").lineSequence()
+    .map { it.replace(Regex("""^[\s#>*+-]+|\*\*|`"""), "") }
+    .map { it.replace(Regex("""!?\[([^]]*)]\([^)]*\)"""), "$1").trim() }
+    .firstOrNull(String::isNotEmpty)
+    .orEmpty()
+  val end = Regex("""[.!?](?=\s+\p{Lu})""").find(line)?.range?.last
+  return (if (end == null) line else line.take(end + 1)).shortened(SUMMARY_LENGTH)
+}
+
+/** Cut between words where it can be, and never through an emoji. */
+private fun String.shortened(length: Int): String {
+  if (this.length <= length) return this
+  val cut = take(length - 1)
+  val space = cut.lastIndexOf(' ').takeIf { it > length / 2 }
+  return cut.take(space ?: cut.length).trimEnd { it.isWhitespace() || it.isHighSurrogate() } + "…"
+}

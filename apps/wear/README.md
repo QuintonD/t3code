@@ -17,6 +17,13 @@ needs a speech model.
 **Approve** or **Decline**, or tap or say an answer to its question. A request that was answered
 elsewhere is not answered again. What is too long to read on a watch can only be declined there.
 
+Choose **Alert me** there, or start a thread from the watch, and it tells you when an agent needs you
+or is done. A short request can be approved or declined from the notification; for a longer one it
+opens the whole text. A password, a link or a sign-in is for T3 Code itself, and the watch only says
+so. For all this it keeps a connection to each computer, which costs battery and ends by itself: once
+no agent works or waits for you, and after five hours at the latest. A watch that lies still for long
+may catch up only when you pick it up.
+
 On Wear OS 4 and later the words appear while you speak, if the watch has an on-device speech
 recognizer with your language installed. It is asked to work offline. Without one the screen shows
 the time instead.
