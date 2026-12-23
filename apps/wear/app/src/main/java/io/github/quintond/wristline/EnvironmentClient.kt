@@ -54,8 +54,8 @@ internal data class Pairing(val address: HttpUrl, val environmentId: String, val
 
 /**
  * The environment turned a request away before doing any of it, except that a pairing code which
- * cannot start work or lasts an hour is used up and leaves a sign-in behind. After an [IOException] it may have
- * done part or all of it, even when the message is its own.
+ * cannot start work or lasts an hour is used up and leaves a sign-in behind. After an [IOException]
+ * it may have done part or all of it, even when the message is its own.
  */
 internal class RefusedException(val reason: Reason, message: String) : Exception(message) {
   /**
@@ -265,7 +265,7 @@ internal class EnvironmentClient(
       if (error.reason != Reason.SIGN_IN) throw error
       throw RefusedException(Reason.HOUR, "This pairing code lasts an hour.")
     } catch (_: IOException) {
-      // The answer is lost, but the first token still works.
+      // The answer is lost, but the first token still works, if only for an hour in the worst case.
       token
     }
 

@@ -4,12 +4,16 @@ import android.app.Application
 import android.os.Bundle
 import android.security.NetworkSecurityPolicy
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -21,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -156,8 +161,12 @@ private fun PairScreen(model: PairModel, onDone: () -> Unit) {
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Form(model: PairModel, @StringRes problem: Int?) {
+  // Without this, Back while typing closes the form and loses the text (Wear OS 6).
+  val keyboard = LocalSoftwareKeyboardController.current
+  BackHandler(enabled = WindowInsets.isImeVisible) { keyboard?.hide() }
   ScrollingColumn {
     Announced(stringResource(problem ?: R.string.pair_a_computer))
     Field(
