@@ -82,7 +82,7 @@ internal class PairModel(application: Application, private val saved: SavedState
   fun enterLink(text: String) {
     link = text
     val address = PairingLink.read(text)?.address
-    val holdsCode = address != null && CODE_IN_HOST.containsMatchIn(address.host.replace("-", ""))
+    val holdsCode = address != null && CODE_IN_HOST.containsMatchIn(address.host)
     saved[ADDRESS] = if (holdsCode) null else address?.shown()
   }
 
@@ -155,8 +155,13 @@ internal class PairModel(application: Application, private val saved: SavedState
   private companion object {
     const val ADDRESS = "address"
 
-    /** A pairing code (packages/contracts/src/auth.ts) typed as the address or into it. */
-    val CODE_IN_HOST = Regex("[2-9a-hj-np-z]{12}")
+    /**
+     * A pairing code (packages/contracts/src/auth.ts) typed as the address or into it, whole or in
+     * groups of four. Without a letter after f it is taken for the ID in a T3 Connect address.
+     */
+    val CODE_IN_HOST = "[2-9a-hj-np-z]".let { sign ->
+      Regex("(?=[2-9a-f-]*[g-z])($sign{12}|$sign{4}-$sign{4}-$sign{4})")
+    }
   }
 }
 
