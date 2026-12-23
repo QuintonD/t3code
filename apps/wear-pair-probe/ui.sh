@@ -61,6 +61,7 @@ refused_part() { local c before; before=$(saved); form; type "Link or address" "
 # Real taps on Gboard's keys (s, a, d on a 384 px screen), and adb's own typing, then the tick or Back: the form must still hold the text.
 keys_part() { local way end want; for way in taps adb; do for end in tick back; do form; tap "Link or address"; sleep 1.5; want=sad
   if [ $way = taps ]; then for xy in "76 224" "38 224" "114 224"; do adb shell input tap $xy; sleep 0.5; done; else adb shell "input text sad"; fi; sleep 0.7; shot keys-$way-$end
+  echo "info $way, keyboard open: $(adb shell 'uiautomator dump --windows /sdcard/w.xml >/dev/null; cat /sdcard/w.xml' | grep -oE '(<window |text="[^"]+"|type="[^"]+"|focused="true"|title="[^"]*")' | tr -d '\r' | tr '\n' ' ' | cut -c1-700)"
   [ $end = tick ] && hide || adb shell input keyevent BACK; sleep 1.2; see "text by $way stays after $end" "[sS]ad"; shot keys-$way-$end-after; done; done; }
 offline_part() { form; type "Link or address" "$B:13899/#token=ABCD2345EFGH"; hide; tap "Pair"; see "no server there" "T3 Code did not answer*"; shot offline; }
 font_part() { form; type "Link or address" "studio.example"; hide; adb shell settings put system font_scale 1.24; sleep 2; see "a new font size keeps what was typed" "studio.example"; shot font; adb shell settings put system font_scale 1.0; }
