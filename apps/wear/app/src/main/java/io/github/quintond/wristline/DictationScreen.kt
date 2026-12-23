@@ -46,22 +46,27 @@ import androidx.wear.compose.material3.Text
 internal const val PEAKS_SHOWN = 30
 
 internal sealed interface DictationState {
-  data object MicrophoneNeeded : DictationState
-
-  /** Asking again did not help, so this offers the settings. */
-  data object MicrophoneBlocked : DictationState
-
   data object Starting : DictationState
 
   /** [words] is empty until the watch recognizes some, and stays so where it cannot. */
   data class Listening(val seconds: Int, val words: String, val peaks: List<Float>) :
     DictationState
+}
 
-  data class Saved(val ending: VoiceRecorder.Ending) : DictationState
+/** What the screen says while it does not listen, over a button for [action]. */
+internal enum class DictationMessage(
+  @param:StringRes val text: Int,
+  @param:StringRes val action: Int
+) : DictationState {
+  SAVED(R.string.saved, R.string.done),
+  SAVED_AT_LIMIT(R.string.saved_at_limit, R.string.done),
+  INTERRUPTED(R.string.microphone_interrupted, R.string.done),
+  NOTHING_HEARD(R.string.nothing_heard, R.string.try_again),
+  FAILED(R.string.microphone_failed, R.string.try_again),
+  MICROPHONE_NEEDED(R.string.microphone_needed, R.string.allow),
 
-  data object NothingHeard : DictationState
-
-  data object Failed : DictationState
+  /** Asking again did not help, so this offers the settings. */
+  MICROPHONE_BLOCKED(R.string.microphone_needed, R.string.settings)
 }
 
 @Composable
@@ -79,19 +84,18 @@ internal fun DictationScreen(
       val title = if (silent) R.string.no_sound else R.string.listening
       Listening(title, state.seconds, state.words, state.peaks, onStop)
     }
-    is DictationState.Saved -> {
-      val text = when (state.ending) {
-        VoiceRecorder.Ending.STOPPED -> R.string.saved
-        VoiceRecorder.Ending.LIMIT -> R.string.saved_at_limit
-        VoiceRecorder.Ending.INTERRUPTED -> R.string.microphone_interrupted
+    is DictationMessage -> {
+      val onAction = when (state) {
+        DictationMessage.SAVED,
+        DictationMessage.SAVED_AT_LIMIT,
+        DictationMessage.INTERRUPTED -> onDone
+        DictationMessage.NOTHING_HEARD,
+        DictationMessage.FAILED,
+        DictationMessage.MICROPHONE_NEEDED -> onRetry
+        DictationMessage.MICROPHONE_BLOCKED -> onSettings
       }
-      Message(text, R.string.done, onDone)
+      Message(state.text, state.action, onAction)
     }
-    DictationState.NothingHeard -> Message(R.string.nothing_heard, R.string.try_again, onRetry)
-    DictationState.MicrophoneNeeded -> Message(R.string.microphone_needed, R.string.allow, onRetry)
-    DictationState.MicrophoneBlocked ->
-      Message(R.string.microphone_needed, R.string.settings, onSettings)
-    DictationState.Failed -> Message(R.string.microphone_failed, R.string.try_again, onRetry)
   }
 }
 

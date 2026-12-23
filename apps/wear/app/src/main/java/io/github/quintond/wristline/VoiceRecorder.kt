@@ -41,8 +41,13 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
 
   /** Set only while it may be stopped from another thread. */
   private var microphone: AudioRecord? = null
-  private var ending = Ending.STOPPED
-  private var loudest = 0f
+
+  @Volatile var ending = Ending.STOPPED
+    private set
+
+  /** Nothing was heard so far. */
+  @Volatile var silent = true
+    private set
 
   @RequiresPermission(Manifest.permission.RECORD_AUDIO)
   fun start() {
@@ -60,7 +65,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       }
       val savedBytes = file.length()
       if (savedBytes == 0L) file.delete()
-      listener.onFinished(savedBytes, loudest == 0f, ending)
+      listener.onFinished(savedBytes, silent, ending)
     }
   }
 
@@ -137,7 +142,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       }
       output.write(buffer, 0, count)
       total += count
-      loudest = maxOf(loudest, peak)
+      if (peak > 0f) silent = false
       listener.onAudio(buffer, count, (total / BYTES_PER_SECOND).toInt(), peak)
     }
   }

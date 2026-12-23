@@ -15,11 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import io.github.quintond.wristline.VoiceRecorder.Ending
 import java.io.File
 
 private const val ASKING_PERMISSION = "askingPermission"
-private const val NOTHING_HEARD = "nothingHeard"
+private const val MESSAGE = "message"
 
 /**
  * Listens from the moment it opens until Android stops it, then saves. On Wear OS 6 and later an
@@ -43,12 +44,13 @@ class DictateActivity : ComponentActivity() {
       } else {
         // Android does not tell a dismissed prompt from one it no longer shows, so ask twice.
         val askedTwice =
-          state == DictationState.MicrophoneNeeded || state == DictationState.MicrophoneBlocked
+          state == DictationMessage.MICROPHONE_NEEDED ||
+            state == DictationMessage.MICROPHONE_BLOCKED
         val canAsk = shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
         state = if (askedTwice && !canAsk) {
-          DictationState.MicrophoneBlocked
+          DictationMessage.MICROPHONE_BLOCKED
         } else {
-          DictationState.MicrophoneNeeded
+          DictationMessage.MICROPHONE_NEEDED
         }
       }
     }
@@ -69,19 +71,20 @@ class DictateActivity : ComponentActivity() {
       }
     }
     // Android can rebuild this screen long after it was left, which must not start the microphone.
-    when {
-      savedInstanceState == null -> listen()
-      savedInstanceState.getBoolean(ASKING_PERMISSION) -> askingPermission = true
-      savedInstanceState.getBoolean(NOTHING_HEARD) -> state = DictationState.NothingHeard
-      else -> state = DictationState.Saved(Ending.INTERRUPTED)
+    if (savedInstanceState == null) {
+      listen()
+    } else {
+      askingPermission = savedInstanceState.getBoolean(ASKING_PERMISSION)
+      savedInstanceState.getString(MESSAGE)?.let { state = DictationMessage.valueOf(it) }
     }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putBoolean(ASKING_PERMISSION, askingPermission)
-    val nothingHeard = state == DictationState.NothingHeard || state == DictationState.Failed
-    outState.putBoolean(NOTHING_HEARD, nothingHeard)
+    // The rebuilt screen does not hear how a recording that is still being saved ended.
+    val message = recorder?.let { messageFor(it.silent, it.ending) } ?: state as? DictationMessage
+    outState.putString(MESSAGE, message?.name)
   }
 
   /** The button was pressed again while this screen is open. */
@@ -109,13 +112,14 @@ class DictateActivity : ComponentActivity() {
     listenAgain = false
     val covered = !leaving && !isFinishing
     recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
+    if (askingPermission || isChangingConfigurations) return
     val nothingToTell = when (state) {
-      DictationState.Saved(Ending.STOPPED),
-      DictationState.MicrophoneNeeded,
-      DictationState.MicrophoneBlocked -> true
+      DictationMessage.SAVED,
+      DictationMessage.MICROPHONE_NEEDED,
+      DictationMessage.MICROPHONE_BLOCKED -> true
       else -> false
     }
-    if ((!covered || nothingToTell) && !askingPermission) finish()
+    if (!covered || nothingToTell) finish()
   }
 
   private fun listen() {
@@ -165,22 +169,32 @@ class DictateActivity : ComponentActivity() {
       liveWords?.close()
       liveWords = null
       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      val message = if (savedBytes == 0L) DictationMessage.FAILED else messageFor(silent, ending)
+      val nothingToTell = when (message) {
+        DictationMessage.FAILED -> ending == Ending.STOPPED
+        // Something covered the screen between Stop and the end of saving.
+        DictationMessage.SAVED -> lifecycle.currentState == Lifecycle.State.CREATED
+        else -> false
+      }
       if (listenAgain) {
         listenAgain = false
         listen()
-      } else if (savedBytes == 0L && ending == Ending.STOPPED) {
+      } else if (nothingToTell) {
         finish()
       } else {
         // Whoever is speaking may not be looking at the watch.
         if (ending != Ending.STOPPED) {
           window.decorView.performHapticFeedback(HapticFeedbackConstants.REJECT)
         }
-        state = when {
-          savedBytes == 0L -> DictationState.Failed
-          silent -> DictationState.NothingHeard
-          else -> DictationState.Saved(ending)
-        }
+        state = message
       }
     }
   }
+}
+
+private fun messageFor(silent: Boolean, ending: Ending) = when {
+  silent -> DictationMessage.NOTHING_HEARD
+  ending == Ending.LIMIT -> DictationMessage.SAVED_AT_LIMIT
+  ending == Ending.INTERRUPTED -> DictationMessage.INTERRUPTED
+  else -> DictationMessage.SAVED
 }
