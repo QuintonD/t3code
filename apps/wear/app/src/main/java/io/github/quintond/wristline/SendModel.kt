@@ -31,6 +31,9 @@ internal sealed interface SendState {
   class Unsure(@StringRes val problem: Int, val answer: String? = null) : SendState
 
   data object Started : SendState
+
+  /** The recording was sent or deleted before, here or on another screen. */
+  data object Gone : SendState
 }
 
 /** What is known of the projects of the chosen environment. */
@@ -66,7 +69,7 @@ internal class SendModel private constructor(application: Application, val recor
   init {
     when {
       // Android can open this screen again after the thread was confirmed.
-      !recording.exists() -> state = SendState.Started
+      !recording.exists() -> state = SendState.Gone
       saved.exists() -> sendAgain()
       else -> chooseLast()
     }
@@ -157,7 +160,7 @@ internal class SendModel private constructor(application: Application, val recor
   private fun whenFree(action: () -> Unit) {
     when {
       recording in working -> show(SendState.Choose(R.string.send_transcribing))
-      !recording.exists() -> state = SendState.Started
+      !recording.exists() -> state = SendState.Gone
       else -> action()
     }
   }

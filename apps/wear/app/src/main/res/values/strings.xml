@@ -53,6 +53,7 @@
   <string name="send_transcribing">Turning speech into text</string>
   <string name="send_starting">Starting the thread</string>
   <string name="send_started">Thread started</string>
+  <string name="send_gone">This recording was sent or deleted before.</string>
   <string name="start_over">Start over</string>
   <string name="start_over_warning">Look in T3 Code before you start over, or you may get two threads.</string>
   <string name="pair_first">Pair a computer first. The recording stays on this watch.</string>

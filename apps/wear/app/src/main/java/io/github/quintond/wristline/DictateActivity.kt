@@ -202,9 +202,9 @@ class DictateActivity : ComponentActivity() {
       } else if (savedBytes == 0L && ending == Ending.STOPPED) {
         finish()
       } else if (message == null) {
-        // The screen can be left or covered between Stop and the end of saving.
+        // The screen can be left or covered between Stop and the end of saving. Back only finishes it.
         val visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (visible && !leaving) send() else finish()
+        if (visible && !leaving && !isFinishing) send() else finish()
       } else {
         // Whoever is speaking may not be looking at the watch.
         if (ending != Ending.STOPPED) {

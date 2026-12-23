@@ -59,6 +59,13 @@ class SendActivity : ComponentActivity() {
     model.lookForPairing()
   }
 
+  /** Left open, it would lie below the next recording and look like that one's end. */
+  override fun onStop() {
+    super.onStop()
+    val isDone = model.state == SendState.Started || model.state == SendState.Gone
+    if (isDone && !isChangingConfigurations) finish()
+  }
+
   companion object {
     private const val RECORDING = "recording"
 
@@ -109,7 +116,12 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       Detail(stringResource(R.string.start_over_warning))
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
     }
-    SendState.Started -> Notice(R.string.send_started, R.string.done, onDone)
+    SendState.Started -> ScrollingColumn {
+      Announced(stringResource(R.string.send_started))
+      Detail(recordedAt(model.recording))
+      Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+    }
+    SendState.Gone -> Notice(R.string.send_gone, R.string.done, onDone)
   }
 }
 
