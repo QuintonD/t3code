@@ -12,15 +12,24 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import io.github.quintond.wristline.VoiceRecorder.Ending
 import java.io.File
 
 private const val ASKING_PERMISSION = "askingPermission"
 private const val MESSAGE = "message"
+
+/** Outlives a rebuild of the screen, so that the new one hears how the recording ended. */
+internal class Running : ViewModel() {
+  var recorder: VoiceRecorder? = null
+
+  @Volatile var liveWords: LiveWords? = null
+}
 
 /**
  * Listens from the moment it opens until Android stops it, then saves. On Wear OS 6 and later an
@@ -28,9 +37,7 @@ private const val MESSAGE = "message"
  */
 class DictateActivity : ComponentActivity() {
   private var state by mutableStateOf<DictationState>(DictationState.Starting)
-  private var recorder: VoiceRecorder? = null
-
-  @Volatile private var liveWords: LiveWords? = null
+  private val running by viewModels<Running>()
   private var askingPermission = false
   private var listenAgain = false
   private var leaving = false
@@ -63,27 +70,32 @@ class DictateActivity : ComponentActivity() {
       WristlineTheme {
         DictationScreen(
           state = state,
-          onStop = { recorder?.stop() },
+          onStop = { running.recorder?.stop() },
           onDone = ::finish,
           onSettings = ::openSettings,
           onRetry = ::listen
         )
       }
     }
+    running.recorder?.listener = RecorderListener()
     // Android can rebuild this screen long after it was left, which must not start the microphone.
     if (savedInstanceState == null) {
       listen()
     } else {
       askingPermission = savedInstanceState.getBoolean(ASKING_PERMISSION)
-      savedInstanceState.getString(MESSAGE)?.let { state = DictationMessage.valueOf(it) }
+      // While the recording is still being saved, only its end tells whether all of it was.
+      if (running.recorder == null) {
+        savedInstanceState.getString(MESSAGE)?.let { state = DictationMessage.valueOf(it) }
+      }
     }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putBoolean(ASKING_PERMISSION, askingPermission)
-    // The rebuilt screen does not hear how a recording that is still being saved ended.
-    val message = recorder?.let { messageFor(it.silent, it.ending) } ?: state as? DictationMessage
+    // Never "Saved" while it is being saved: Android keeps this through a call, and need not ask again.
+    val message = running.recorder?.let { messageFor(it.silent, Ending.INTERRUPTED) }
+      ?: state as? DictationMessage
     outState.putString(MESSAGE, message?.name)
   }
 
@@ -111,7 +123,7 @@ class DictateActivity : ComponentActivity() {
     super.onStop()
     listenAgain = false
     val covered = !leaving && !isFinishing
-    recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
+    running.recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
     if (askingPermission || isChangingConfigurations) return
     val nothingToTell = when (state) {
       DictationMessage.SAVED,
@@ -123,7 +135,7 @@ class DictateActivity : ComponentActivity() {
   }
 
   private fun listen() {
-    val current = recorder
+    val current = running.recorder
     if (current != null || askingPermission) {
       // A press closes an open prompt, whose answer can arrive after it.
       listenAgain = current?.stopping ?: true
@@ -142,8 +154,8 @@ class DictateActivity : ComponentActivity() {
     val live = LiveWords(this) { words ->
       (state as? DictationState.Listening)?.let { state = it.copy(words = words) }
     }
-    liveWords = live
-    recorder = VoiceRecorder(file, RecorderListener()).also { it.start() }
+    running.liveWords = live
+    running.recorder = VoiceRecorder(file, RecorderListener()).also { it.start() }
     live.start()
   }
 
@@ -154,7 +166,7 @@ class DictateActivity : ComponentActivity() {
 
   private inner class RecorderListener : VoiceRecorder.Listener {
     override fun onAudio(audio: ByteArray, count: Int, seconds: Int, peak: Float) {
-      liveWords?.hear(audio, count)
+      running.liveWords?.hear(audio, count)
       runOnUiThread {
         val heard = state as? DictationState.Listening
         if (heard == null) reportFullyDrawn()
@@ -164,10 +176,10 @@ class DictateActivity : ComponentActivity() {
       }
     }
 
-    override fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending) = runOnUiThread {
-      recorder = null
-      liveWords?.close()
-      liveWords = null
+    override fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending) {
+      running.recorder = null
+      running.liveWords?.close()
+      running.liveWords = null
       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       val message = if (savedBytes == 0L) DictationMessage.FAILED else messageFor(silent, ending)
       val nothingToTell = when (message) {

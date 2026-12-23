@@ -4,6 +4,8 @@ import android.Manifest
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import java.io.File
@@ -20,17 +22,19 @@ private const val LIMIT_BYTES = 5 * 60 * BYTES_PER_SECOND
 
 /**
  * Records 16 kHz mono 16-bit PCM straight to [file]. The file has no header to finish, so whatever
- * was written survives the app being killed. Callbacks run on the capture thread.
+ * was written survives the app being killed. A screen that takes over sets [listener].
  */
-internal class VoiceRecorder(private val file: File, private val listener: Listener) {
+internal class VoiceRecorder(private val file: File, @Volatile var listener: Listener) {
   interface Listener {
     /**
      * A tenth of a second was captured: the first [count] bytes of [audio], which is used again
-     * afterwards. [peak] is its loudest sample, from 0 to 1.
+     * afterwards. [peak] is its loudest sample, from 0 to 1. Runs on the capture thread.
      */
     fun onAudio(audio: ByteArray, count: Int, seconds: Int, peak: Float)
 
-    /** The microphone is released; [silent] means nothing was heard at all. */
+    /**
+     * The microphone is released; [silent] means nothing was heard at all. Runs on the main thread.
+     */
     fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending)
   }
 
@@ -42,8 +46,7 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
   /** Set only while it may be stopped from another thread. */
   private var microphone: AudioRecord? = null
 
-  @Volatile var ending = Ending.STOPPED
-    private set
+  @Volatile private var ending = Ending.STOPPED
 
   /** Nothing was heard so far. */
   @Volatile var silent = true
@@ -65,7 +68,8 @@ internal class VoiceRecorder(private val file: File, private val listener: Liste
       }
       val savedBytes = file.length()
       if (savedBytes == 0L) file.delete()
-      listener.onFinished(savedBytes, silent, ending)
+      // Read there, because the screen can be replaced until then.
+      Handler(Looper.getMainLooper()).post { listener.onFinished(savedBytes, silent, ending) }
     }
   }
 
