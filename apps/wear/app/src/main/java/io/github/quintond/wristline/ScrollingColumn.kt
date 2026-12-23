@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
@@ -20,7 +21,11 @@ import androidx.wear.compose.material3.ScreenScaffold
 
 /** Centred when it fits, and scrolled by touch or crown when it does not. */
 @Composable
-internal fun ScrollingColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun ScrollingColumn(
+  edge: Dp = 32.dp,
+  gap: Dp = 8.dp,
+  content: @Composable ColumnScope.() -> Unit
+) {
   val scroll = rememberScrollState()
   val focus = remember { FocusRequester() }
   ScreenScaffold(scrollState = scroll) {
@@ -30,9 +35,9 @@ internal fun ScrollingColumn(content: @Composable ColumnScope.() -> Unit) {
         .requestFocusOnHierarchyActive()
         .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
         .verticalScroll(scroll)
-        .padding(horizontal = 28.dp, vertical = 32.dp),
+        .padding(horizontal = 28.dp, vertical = edge),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+      verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
       content = content
     )
   }

@@ -1,0 +1,240 @@
+package io.github.quintond.wristline
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.Text
+import java.io.File
+
+/** Asks where a recording goes, then starts a thread with what it says. */
+class SendActivity : ComponentActivity() {
+  private val model by viewModels<SendModel> {
+    val recording = File(intent.getStringExtra(RECORDING)!!)
+    viewModelFactory { initializer { SendModel.of(application, recording) } }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    setContent {
+      WristlineTheme {
+        SendScreen(
+          model,
+          onDone = ::finish,
+          onPair = {
+            startActivity(Intent(this, PairActivity::class.java))
+            finish()
+          }
+        )
+      }
+    }
+  }
+
+  companion object {
+    private const val RECORDING = "recording"
+
+    fun intent(context: Context, recording: File): Intent =
+      Intent(context, SendActivity::class.java).putExtra(RECORDING, recording.path)
+  }
+}
+
+@Composable
+private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit) {
+  val state = model.state
+  val isAside = state is SendState.PickEnvironment || state is SendState.PickProject ||
+    state is SendState.Delete
+  BackHandler(enabled = isAside) { model.show(SendState.Choose()) }
+  when (state) {
+    is SendState.Choose -> key(state) {
+      if (model.environments.isEmpty()) {
+        Notice(R.string.pair_first, R.string.pair_a_computer, onPair)
+      } else {
+        Choose(model, state.problem)
+      }
+    }
+    SendState.PickEnvironment ->
+      Picker(R.string.environment, model.environments, model::nameOf, model::choose)
+    SendState.PickProject -> {
+      val projects = (model.offer as? Offer.Ready)?.projects?.list.orEmpty()
+      Picker(R.string.project, projects, Project::title, model::choose)
+    }
+    SendState.Delete -> ScrollingColumn {
+      Announced(stringResource(R.string.delete_question))
+      Button(
+        onClick = {
+          model.delete()
+          onDone()
+        }
+      ) { Text(stringResource(R.string.delete)) }
+      FilledTonalButton(onClick = { model.show(SendState.Choose()) }) {
+        Text(stringResource(R.string.cancel))
+      }
+    }
+    is SendState.Working -> {
+      KeepAwake()
+      ScrollingColumn { Announced(stringResource(state.step)) }
+    }
+    is SendState.Unsure -> ScrollingColumn {
+      Announced(stringResource(state.problem))
+      Button(onClick = model::sendAgain) { Text(stringResource(R.string.try_again)) }
+      Detail(stringResource(R.string.start_over_warning))
+      FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
+    }
+    SendState.Started -> Notice(R.string.send_started, R.string.done, onDone)
+  }
+}
+
+/** Tight, so that the smallest round screen shows both choices and the button without scrolling. */
+@Composable
+private fun Choose(model: SendModel, problem: Int?) = ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+  if (problem != null) Announced(stringResource(problem))
+  val several = model.environments.size > 1
+  Choice(
+    R.string.environment,
+    model.environment?.let(model::nameOf).orEmpty(),
+    onClick = { model.show(SendState.PickEnvironment) }.takeIf { several }
+  )
+  when (val offer = model.offer) {
+    Offer.Loading -> Announced(stringResource(R.string.loading))
+    is Offer.Failed -> {
+      Announced(stringResource(offer.problem))
+      Button(onClick = { model.environment?.let(model::choose) }) {
+        Text(stringResource(R.string.try_again))
+      }
+    }
+    is Offer.Ready -> Ready(model, offer.projects)
+  }
+  Detail(recordedAt(model.recording))
+  FilledTonalButton(onClick = { model.show(SendState.Delete) }) {
+    Text(stringResource(R.string.delete_recording), textAlign = TextAlign.Center)
+  }
+}
+
+@Composable
+private fun Ready(model: SendModel, projects: Projects) {
+  val project = model.project
+  if (project == null) {
+    Announced(stringResource(R.string.no_projects))
+    return
+  }
+  // Said here, because a thread in the folder can touch files that someone is working on.
+  Choice(
+    if (projects.usesWorktree(project)) R.string.new_worktree else R.string.project_folder,
+    project.title,
+    onClick = { model.show(SendState.PickProject) }.takeIf { projects.list.size > 1 }
+  )
+  Button(onClick = model::start, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+    Text(
+      stringResource(R.string.start_thread),
+      modifier = Modifier.fillMaxWidth(),
+      textAlign = TextAlign.Center
+    )
+  }
+}
+
+/** What is chosen now. Without [onClick] there is nothing else to choose. */
+@Composable
+private fun Choice(label: Int, value: String, onClick: (() -> Unit)?) {
+  FilledTonalButton(
+    onClick = onClick ?: {},
+    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+    enabled = onClick != null,
+    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+  ) {
+    Column {
+      Text(
+        stringResource(label),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        style = MaterialTheme.typography.labelSmall
+      )
+      Text(
+        value,
+        color = MaterialTheme.colorScheme.onSurface,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        style = MaterialTheme.typography.titleSmall
+      )
+    }
+  }
+}
+
+@Composable
+private fun <T : Any> Picker(title: Int, all: List<T>, name: (T) -> String, pick: (T) -> Unit) {
+  val list = rememberTransformingLazyColumnState()
+  ScreenScaffold(scrollState = list) { padding ->
+    TransformingLazyColumn(contentPadding = padding, state = list) {
+      item { Announced(stringResource(title)) }
+      items(all) {
+        FilledTonalButton(onClick = { pick(it) }, modifier = Modifier.fillMaxWidth()) {
+          Text(name(it), overflow = TextOverflow.Ellipsis, maxLines = 2)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Notice(text: Int, action: Int, onAction: () -> Unit) = ScrollingColumn {
+  Announced(stringResource(text))
+  Button(onClick = onAction) { Text(stringResource(action), textAlign = TextAlign.Center) }
+}
+
+@Composable
+private fun Detail(text: String) {
+  Text(
+    text,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodySmall,
+    textAlign = TextAlign.Center
+  )
+}
+
+/** Asleep, the watch would lose its connection halfway. */
+@Composable
+private fun KeepAwake() {
+  val view = LocalView.current
+  DisposableEffect(view) {
+    view.keepScreenOn = true
+    onDispose { view.keepScreenOn = false }
+  }
+}
+
+/** Tells recordings apart, because their words are known only once they are sent. */
+@Composable
+private fun recordedAt(recording: File) = stringResource(
+  R.string.recorded_at,
+  DateUtils.formatDateTime(
+    LocalContext.current,
+    recording.nameWithoutExtension.toLong(),
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
+  )
+)

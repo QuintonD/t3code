@@ -21,12 +21,18 @@ internal class Project(val saved: JSONObject) {
  * a model whose agent is not allowed or not there, which the phone keeps and shows as a problem.
  */
 internal class Projects(
-  private val environmentId: String,
+  val environmentId: String,
   val list: List<Project>,
   private val config: JSONObject,
   private val branches: (folder: String) -> JSONObject
 ) {
   private val settings = config.optJSONObject("settings") ?: JSONObject()
+
+  /** What people call the environment. */
+  val name: String? = config.optJSONObject("environment")?.text("label")
+
+  /** Otherwise a thread works in the project folder itself. */
+  fun usesWorktree(project: Project) = usesWorktree(project, overrides(project))
 
   /**
    * Blocks its thread. A new thread needs a model, so this fails with [Reason.MODEL] when the
@@ -138,10 +144,7 @@ internal class Projects(
    * environment decides for a folder that is no repository, and refuses for one that is.
    */
   private fun workspace(project: Project, overrides: JSONObject): JSONObject {
-    val mode = overrides.text("defaultThreadEnvMode") ?: settings.text("defaultThreadEnvMode")
-    if (mode != "worktree" || project.folder == config.text("scratchWorkspaceRoot")) {
-      return JSONObject().put("type", "root")
-    }
+    if (!usesWorktree(project, overrides)) return JSONObject().put("type", "root")
     val worktree = JSONObject().put("type", "worktree")
     val base = base(project.folder)
     if (base != null) {
@@ -151,6 +154,11 @@ internal class Projects(
         .put("startFromOrigin", overrides.optBoolean(fromOrigin, settings.optBoolean(fromOrigin)))
     }
     return worktree
+  }
+
+  private fun usesWorktree(project: Project, overrides: JSONObject): Boolean {
+    val mode = overrides.text("defaultThreadEnvMode") ?: settings.text("defaultThreadEnvMode")
+    return mode == "worktree" && project.folder != config.text("scratchWorkspaceRoot")
   }
 
   private fun base(folder: String): JSONObject? {

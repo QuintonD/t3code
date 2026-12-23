@@ -32,13 +32,15 @@ internal class ThreadStart private constructor(
    * Returns the ID of the thread. Any failure keeps [file], to send again. None proves that there
    * is no thread: this send or an earlier one may have made it before it failed. The environment
    * can also repeat an error for the same IDs for good, so starting over is up to the user.
+   * [onStarted] runs before [file] is deleted, so that a kill in between only sends it again.
    */
-  fun send(client: EnvironmentClient): String {
+  fun send(client: EnvironmentClient, onStarted: () -> Unit = {}): String {
     require(client.environmentId == environmentId) { "This thread belongs to another environment." }
     var attempt = 1
     while (true) {
       try {
         client.request("orchestration.launchThread", request)
+        onStarted()
         file.delete()
         return request.getString("threadId")
       } catch (error: IOException) {

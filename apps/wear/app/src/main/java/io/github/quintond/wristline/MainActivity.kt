@@ -14,9 +14,11 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import java.io.File
 
 class MainActivity : ComponentActivity() {
   private var paired by mutableStateOf(emptyList<String>())
+  private var unsent by mutableStateOf<File?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -25,6 +27,7 @@ class MainActivity : ComponentActivity() {
         HomeScreen(
           paired,
           onDictate = { startActivity(Intent(this, DictateActivity::class.java)) },
+          onSend = unsent?.let { { startActivity(SendActivity.intent(this, it)) } },
           onPair = { startActivity(Intent(this, PairActivity::class.java)) }
         )
       }
@@ -34,11 +37,17 @@ class MainActivity : ComponentActivity() {
   override fun onResume() {
     super.onResume()
     paired = Pairings(this).all().map { it.address.shown() }
+    unsent = SendModel.unsent(this).firstOrNull()
   }
 }
 
 @Composable
-private fun HomeScreen(paired: List<String>, onDictate: () -> Unit, onPair: () -> Unit) {
+private fun HomeScreen(
+  paired: List<String>,
+  onDictate: () -> Unit,
+  onSend: (() -> Unit)?,
+  onPair: () -> Unit
+) {
   ScrollingColumn {
     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
     Text(
@@ -48,6 +57,9 @@ private fun HomeScreen(paired: List<String>, onDictate: () -> Unit, onPair: () -
       textAlign = TextAlign.Center
     )
     Button(onClick = onDictate) { Text(stringResource(R.string.dictate)) }
+    if (onSend != null) {
+      FilledTonalButton(onClick = onSend) { Text(stringResource(R.string.send_recording)) }
+    }
     if (paired.isNotEmpty()) {
       Text(
         stringResource(R.string.paired_with, paired.joinToString()),

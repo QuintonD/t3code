@@ -3,9 +3,14 @@
 An unofficial Wear OS client for T3 Code, maintained by QuintonD. It is not affiliated with or
 endorsed by T3 Tools, Inc.
 
-So far it records: open **Dictate** and it is already listening. Stopping, leaving the screen,
+Open **Dictate** and it is already listening. Stopping, leaving the screen,
 losing the app, losing the microphone to a call or reaching the 5-minute limit keeps what was said,
-as 16 kHz mono 16-bit PCM in the app's private storage. Nothing is sent yet.
+as 16 kHz mono 16-bit PCM in the app's private storage.
+
+To send it, open **Wristline** and choose **Send recording**. Pick an environment and a project, and
+**Start thread** has the environment turn the recording into text and starts a thread with it. The
+last choice is filled in the next time. The recording stays on the watch until the thread is
+confirmed or you delete it. The environment needs a speech model.
 
 On Wear OS 4 and later the words appear while you speak, if the watch has an on-device speech
 recognizer with your language installed. It is asked to work offline. Without one the screen shows

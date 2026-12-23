@@ -229,7 +229,7 @@ private fun Form(model: PairModel, @StringRes problem: Int?) {
 }
 
 @Composable
-private fun Announced(
+internal fun Announced(
   text: String,
   style: TextStyle = MaterialTheme.typography.titleMedium
 ) {

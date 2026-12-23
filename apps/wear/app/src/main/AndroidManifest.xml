@@ -27,6 +27,10 @@
 
     <activity android:name=".PairActivity" />
 
+    <activity
+        android:name=".SendActivity"
+        android:launchMode="singleTop" />
+
     <!-- A launcher entry of its own, because that is what watches let people assign to a button. -->
     <activity
         android:name=".DictateActivity"
