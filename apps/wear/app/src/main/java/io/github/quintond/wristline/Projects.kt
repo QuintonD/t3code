@@ -70,12 +70,17 @@ internal class Projects(
 
     val ready = providers.filter { isReady(it, project) }
     val home = ready.find { it.isFor(default) }
-    if (home != null) {
-      val name = default?.text("model")
-      val isOld = home.optJSONArray("models").objects()
-        .any { it.text("slug") == name && it.optBoolean("isLegacy") }
-      if (!isOld && !isHidden(home, home.model(name)?.text("slug"))) return default
-    }
+    val keeps = home != null && isCurrent(home, default?.text("model"))
+    return if (keeps) default else firstOffered(ready)
+  }
+
+  private fun isCurrent(provider: JSONObject, name: String?): Boolean {
+    val isOld = provider.optJSONArray("models").objects()
+      .any { it.text("slug") == name && it.optBoolean("isLegacy") }
+    return !isOld && !isHidden(provider, provider.model(name)?.text("slug"))
+  }
+
+  private fun firstOffered(ready: List<JSONObject>): JSONObject? {
     val offered = ready.flatMap { provider ->
       val order = preferences(provider)?.optJSONArray("modelOrder").strings()
       provider.optJSONArray("models").objects()
@@ -138,16 +143,22 @@ internal class Projects(
       return JSONObject().put("type", "root")
     }
     val worktree = JSONObject().put("type", "worktree")
-    val answer = branches(project.folder)
-    if (!answer.optBoolean("isRepo")) return worktree
-    val refs = answer.optJSONArray("refs").objects()
-    val base = refs.find { it.optBoolean("isDefault") }
-      ?: refs.find { !it.optBoolean("isRemote") && it.optBoolean("current") }
-      ?: return worktree
-    val fromOrigin = "newWorktreesStartFromOrigin"
+    val base = base(project.folder)
+    if (base != null) {
+      val fromOrigin = "newWorktreesStartFromOrigin"
+      worktree
+        .put("baseRef", base.text("name"))
+        .put("startFromOrigin", overrides.optBoolean(fromOrigin, settings.optBoolean(fromOrigin)))
+    }
     return worktree
-      .put("baseRef", base.text("name"))
-      .put("startFromOrigin", overrides.optBoolean(fromOrigin, settings.optBoolean(fromOrigin)))
+  }
+
+  private fun base(folder: String): JSONObject? {
+    val answer = branches(folder)
+    val refs =
+      if (answer.optBoolean("isRepo")) answer.optJSONArray("refs").objects() else emptyList()
+    return refs.find { it.optBoolean("isDefault") }
+      ?: refs.find { !it.optBoolean("isRemote") && it.optBoolean("current") }
   }
 
   companion object {
