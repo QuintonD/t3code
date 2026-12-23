@@ -49,7 +49,8 @@ internal sealed interface Offer {
 internal class SendModel private constructor(application: Application, val recording: File) :
   AndroidViewModel(application) {
   private val pairings = Pairings(application)
-  val environments = pairings.all()
+  var environments by mutableStateOf(pairings.all())
+    private set
   var environment by mutableStateOf<Pairing?>(null)
     private set
   var offer by mutableStateOf<Offer>(Offer.Loading)
@@ -77,6 +78,13 @@ internal class SendModel private constructor(application: Application, val recor
 
   fun show(next: SendState) {
     if (state !is SendState.Working) state = next
+  }
+
+  /** The first computer can be paired from this screen. */
+  fun lookForPairing() {
+    if (environments.isNotEmpty()) return
+    environments = pairings.all()
+    if (state is SendState.Choose) chooseLast()
   }
 
   private fun chooseLast() {

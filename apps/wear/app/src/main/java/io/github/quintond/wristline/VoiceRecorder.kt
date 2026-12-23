@@ -24,7 +24,7 @@ private const val LIMIT_BYTES = 5 * 60 * BYTES_PER_SECOND
  * Records 16 kHz mono 16-bit PCM straight to [file]. The file has no header to finish, so whatever
  * was written survives the app being killed. A screen that takes over sets [listener].
  */
-internal class VoiceRecorder(private val file: File, @Volatile var listener: Listener) {
+internal class VoiceRecorder(val file: File, @Volatile var listener: Listener) {
   interface Listener {
     /**
      * A tenth of a second was captured: the first [count] bytes of [audio], which is used again

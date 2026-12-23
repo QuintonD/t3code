@@ -23,6 +23,7 @@ import java.io.File
 
 private const val ASKING_PERMISSION = "askingPermission"
 private const val MESSAGE = "message"
+private const val RECORDING = "recording"
 
 /** Outlives a rebuild of the screen, so that the new one hears how the recording ended. */
 internal class Running : ViewModel() {
@@ -34,10 +35,14 @@ internal class Running : ViewModel() {
 /**
  * Listens from the moment it opens until Android stops it, then saves. On Wear OS 6 and later an
  * always-on display keeps this screen visible while the watch dozes, and it goes on listening.
+ * Once it was stopped as asked, [SendActivity] takes over.
  */
 class DictateActivity : ComponentActivity() {
   private var state by mutableStateOf<DictationState>(DictationState.Starting)
   private val running by viewModels<Running>()
+
+  /** The last one, unless it is still being made. */
+  private var recording: File? = null
   private var askingPermission = false
   private var listenAgain = false
   private var leaving = false
@@ -71,7 +76,7 @@ class DictateActivity : ComponentActivity() {
         DictationScreen(
           state = state,
           onStop = { running.recorder?.stop() },
-          onDone = ::finish,
+          onSend = ::send,
           onSettings = ::openSettings,
           onRetry = ::listen
         )
@@ -83,6 +88,7 @@ class DictateActivity : ComponentActivity() {
       listen()
     } else {
       askingPermission = savedInstanceState.getBoolean(ASKING_PERMISSION)
+      recording = savedInstanceState.getString(RECORDING)?.let(::File)
       // While the recording is still being saved, only its end tells whether all of it was.
       if (running.recorder == null) {
         savedInstanceState.getString(MESSAGE)?.let { state = DictationMessage.valueOf(it) }
@@ -93,7 +99,8 @@ class DictateActivity : ComponentActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putBoolean(ASKING_PERMISSION, askingPermission)
-    // Never "Saved" while it is being saved: Android keeps this through a call, and need not ask again.
+    outState.putString(RECORDING, (running.recorder?.file ?: recording)?.path)
+    // Its end is not known yet: Android keeps this through a call, and need not ask again.
     val message = running.recorder?.let { messageFor(it.silent, Ending.INTERRUPTED) }
       ?: state as? DictationMessage
     outState.putString(MESSAGE, message?.name)
@@ -126,7 +133,6 @@ class DictateActivity : ComponentActivity() {
     running.recorder?.stop(if (covered) Ending.INTERRUPTED else Ending.STOPPED)
     if (askingPermission || isChangingConfigurations) return
     val nothingToTell = when (state) {
-      DictationMessage.SAVED,
       DictationMessage.MICROPHONE_NEEDED,
       DictationMessage.MICROPHONE_BLOCKED -> true
       else -> false
@@ -159,6 +165,13 @@ class DictateActivity : ComponentActivity() {
     live.start()
   }
 
+  /** After a kill there may be no sound in it, and from home it may be sent or deleted already. */
+  private fun send() {
+    recording?.takeIf { it.length() > 0 }?.let { startActivity(SendActivity.intent(this, it)) }
+    // Not kept below it, because the next press of the button would then close the send screen.
+    finish()
+  }
+
   private fun openSettings() {
     val app = Uri.fromParts("package", packageName, null)
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
@@ -177,22 +190,21 @@ class DictateActivity : ComponentActivity() {
     }
 
     override fun onFinished(savedBytes: Long, silent: Boolean, ending: Ending) {
+      recording = running.recorder?.file
       running.recorder = null
       running.liveWords?.close()
       running.liveWords = null
       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       val message = if (savedBytes == 0L) DictationMessage.FAILED else messageFor(silent, ending)
-      val nothingToTell = when (message) {
-        DictationMessage.FAILED -> ending == Ending.STOPPED
-        // Something covered the screen between Stop and the end of saving.
-        DictationMessage.SAVED -> lifecycle.currentState == Lifecycle.State.CREATED
-        else -> false
-      }
       if (listenAgain) {
         listenAgain = false
         listen()
-      } else if (nothingToTell) {
+      } else if (savedBytes == 0L && ending == Ending.STOPPED) {
         finish()
+      } else if (message == null) {
+        // The screen can be left or covered between Stop and the end of saving.
+        val visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (visible && !leaving) send() else finish()
       } else {
         // Whoever is speaking may not be looking at the watch.
         if (ending != Ending.STOPPED) {
@@ -204,9 +216,10 @@ class DictateActivity : ComponentActivity() {
   }
 }
 
+/** Nothing if it was saved as asked. */
 private fun messageFor(silent: Boolean, ending: Ending) = when {
   silent -> DictationMessage.NOTHING_HEARD
   ending == Ending.LIMIT -> DictationMessage.SAVED_AT_LIMIT
   ending == Ending.INTERRUPTED -> DictationMessage.INTERRUPTED
-  else -> DictationMessage.SAVED
+  else -> null
 }

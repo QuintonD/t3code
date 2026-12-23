@@ -7,7 +7,6 @@
   <string name="starting">Starting</string>
   <string name="listening">Listening</string>
   <string name="stop">Stop</string>
-  <string name="saved">Saved on this watch</string>
   <string name="saved_at_limit">Saved. A recording can last 5 minutes.</string>
   <string name="no_sound">No sound</string>
   <string name="nothing_heard">The microphone picked up no sound</string>

@@ -48,13 +48,15 @@ class SendActivity : ComponentActivity() {
         SendScreen(
           model,
           onDone = ::finish,
-          onPair = {
-            startActivity(Intent(this, PairActivity::class.java))
-            finish()
-          }
+          onPair = { startActivity(Intent(this, PairActivity::class.java)) }
         )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    model.lookForPairing()
   }
 
   companion object {

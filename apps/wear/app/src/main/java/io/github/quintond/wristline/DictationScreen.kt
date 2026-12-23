@@ -58,9 +58,8 @@ internal enum class DictationMessage(
   @param:StringRes val text: Int,
   @param:StringRes val action: Int
 ) : DictationState {
-  SAVED(R.string.saved, R.string.done),
-  SAVED_AT_LIMIT(R.string.saved_at_limit, R.string.done),
-  INTERRUPTED(R.string.microphone_interrupted, R.string.done),
+  SAVED_AT_LIMIT(R.string.saved_at_limit, R.string.send_recording),
+  INTERRUPTED(R.string.microphone_interrupted, R.string.send_recording),
   NOTHING_HEARD(R.string.nothing_heard, R.string.try_again),
   FAILED(R.string.microphone_failed, R.string.try_again),
   MICROPHONE_NEEDED(R.string.microphone_needed, R.string.allow),
@@ -73,7 +72,7 @@ internal enum class DictationMessage(
 internal fun DictationScreen(
   state: DictationState,
   onStop: () -> Unit,
-  onDone: () -> Unit,
+  onSend: () -> Unit,
   onSettings: () -> Unit,
   onRetry: () -> Unit
 ) {
@@ -86,9 +85,8 @@ internal fun DictationScreen(
     }
     is DictationMessage -> {
       val onAction = when (state) {
-        DictationMessage.SAVED,
         DictationMessage.SAVED_AT_LIMIT,
-        DictationMessage.INTERRUPTED -> onDone
+        DictationMessage.INTERRUPTED -> onSend
         DictationMessage.NOTHING_HEARD,
         DictationMessage.FAILED,
         DictationMessage.MICROPHONE_NEEDED -> onRetry
