@@ -26,7 +26,8 @@
   <string name="pair_warning">Anyone holding this watch unlocked can start work on that computer.</string>
   <string name="pair_working">Pairing</string>
   <string name="paired_with">Paired with %1$s</string>
-  <string name="pair_moved">This watch knows this computer as %1$s. Use %2$s from now on? Only if both are yours.</string>
+  <string name="pair_moved">Use a new address?</string>
+  <string name="pair_moved_detail">%2$s instead of %1$s, only if both are yours.</string>
   <string name="pair_use_new">Use new address</string>
   <string name="pair_bad_address">That is not an address. Paste the pairing link from T3 Code.</string>
   <string name="pair_no_code">Enter the pairing code from T3 Code too.</string>
@@ -37,5 +38,5 @@
   <string name="pair_clock">The clocks of this watch and that computer differ. Correct them, then try again.</string>
   <string name="pair_version">This app does not fit the T3 Code on that computer. Update both.</string>
   <string name="pair_one_hour">That code signs in for one hour only. Make one under Sharing &amp; access in T3 Code.</string>
-  <string name="pair_not_allowed">The computer does not let that code start work. Make another in T3 Code, and remove Wristline from its Sharing &amp; access if listed.</string>
+  <string name="pair_not_allowed">That code cannot start work. Make another under Sharing &amp; access in T3 Code.</string>
 </resources>

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -67,13 +68,22 @@ internal sealed interface PairState {
   class Paired(val address: String) : PairState
 }
 
-/** The code is kept in memory only. */
-internal class PairModel(application: Application) : AndroidViewModel(application) {
-  var link by mutableStateOf("")
+/** Only the address outlives the process: the code, and a link that carries it, stay in memory. */
+internal class PairModel(application: Application, private val saved: SavedStateHandle) :
+  AndroidViewModel(application) {
+  var link by mutableStateOf(saved[ADDRESS] ?: "")
+    private set
   var code by mutableStateOf("")
   var state by mutableStateOf<PairState>(PairState.Form())
     private set
   private val pairings = Pairings(application)
+
+  fun enterLink(text: String) {
+    link = text
+    val address = PairingLink.read(text)?.address
+    val holdsCode = address != null && CODE_IN_HOST.containsMatchIn(address.host.replace("-", ""))
+    saved[ADDRESS] = if (holdsCode) null else address?.shown()
+  }
 
   fun pair() {
     val target = PairingLink.read(link)
@@ -140,6 +150,13 @@ internal class PairModel(application: Application) : AndroidViewModel(applicatio
 
   private fun mayUseHttp(host: String) =
     NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host)
+
+  private companion object {
+    const val ADDRESS = "address"
+
+    /** A pairing code (packages/contracts/src/auth.ts) typed as the address, or right behind it. */
+    val CODE_IN_HOST = Regex("[2-9a-hj-np-z]{12}[^.]*\\.?$")
+  }
 }
 
 @Composable
@@ -148,7 +165,12 @@ private fun PairScreen(model: PairModel, onDone: () -> Unit) {
     is PairState.Form -> key(state) { Form(model, state.problem) }
     PairState.Working -> ScrollingColumn { Announced(stringResource(R.string.pair_working)) }
     is PairState.Moved -> ScrollingColumn {
-      Announced(stringResource(R.string.pair_moved, state.from, state.to.shown()))
+      Announced(stringResource(R.string.pair_moved))
+      Text(
+        stringResource(R.string.pair_moved_detail, state.from, state.to.shown()),
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center
+      )
       Button(onClick = { model.useNewAddress(state) }) {
         Text(stringResource(R.string.pair_use_new), textAlign = TextAlign.Center)
       }
@@ -172,7 +194,7 @@ private fun Form(model: PairModel, @StringRes problem: Int?) {
     Field(
       R.string.pair_link,
       model.link,
-      onChange = { model.link = it },
+      onChange = model::enterLink,
       KeyboardOptions(
         autoCorrectEnabled = false,
         keyboardType = KeyboardType.Uri,

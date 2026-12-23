@@ -34,6 +34,9 @@ Open **Wristline**, choose **Pair a computer**, and type or paste a pairing link
 address. The link that a server prints when it starts is refused, because its sign-in ends after an
 hour.
 
+A code that cannot start work is refused too. If it leaves a **Wristline** entry under
+**Sharing & access**, remove that.
+
 The sign-in can read and start work. It ends when you remove it under **Sharing & access** in
 T3 Code, or after 30 days without use.
 
