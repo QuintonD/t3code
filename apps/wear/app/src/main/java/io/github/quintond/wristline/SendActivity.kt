@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -22,6 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -33,6 +36,8 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import java.io.File
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** Asks where a recording goes, then starts a thread with what it says. */
 class SendActivity : ComponentActivity() {
@@ -52,6 +57,10 @@ class SendActivity : ComponentActivity() {
         )
       }
     }
+    // Made here, because snapshotFlow may only read and making it writes.
+    val model = model
+    // Sending goes on while the screen is left. One that opens on a finished recording must stay.
+    lifecycleScope.launch { snapshotFlow { model.state }.drop(1).collect { closeIfDone() } }
   }
 
   override fun onResume() {
@@ -59,11 +68,16 @@ class SendActivity : ComponentActivity() {
     model.lookForPairing()
   }
 
-  /** Left open, it would lie below the next recording and look like that one's end. */
   override fun onStop() {
     super.onStop()
+    closeIfDone()
+  }
+
+  /** Left open, it would lie below the next recording and look like that one's end. */
+  private fun closeIfDone() {
     val isDone = model.state == SendState.Started || model.state == SendState.Gone
-    if (isDone && !isChangingConfigurations) finish()
+    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
   companion object {
@@ -116,13 +130,16 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       Detail(stringResource(R.string.start_over_warning))
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
     }
-    SendState.Started -> ScrollingColumn {
-      Announced(stringResource(R.string.send_started))
-      Detail(recordedAt(model.recording))
-      Button(onClick = onDone) { Text(stringResource(R.string.done)) }
-    }
-    SendState.Gone -> Notice(R.string.send_gone, R.string.done, onDone)
+    SendState.Started -> Done(R.string.send_started, model.recording, onDone)
+    SendState.Gone -> Done(R.string.send_gone, model.recording, onDone)
   }
+}
+
+@Composable
+private fun Done(text: Int, recording: File, onDone: () -> Unit) = ScrollingColumn {
+  Announced(stringResource(text))
+  Detail(recordedAt(recording))
+  Button(onClick = onDone) { Text(stringResource(R.string.done)) }
 }
 
 /** Tight, so that the smallest round screen shows both choices and the button without scrolling. */
