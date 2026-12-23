@@ -1,7 +1,9 @@
 package io.github.quintond.wristline
 
 import io.github.quintond.wristline.RefusedException.Reason
+import java.io.IOException
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** A project of an environment, where a thread can start. */
@@ -14,12 +16,15 @@ internal class Project(val saved: JSONObject) {
 /**
  * The projects of one environment and how it starts a thread. The environment fills in no defaults,
  * so this follows the same settings as the phone app, for a new thread in which nothing was picked.
- * Two things differ: a worktree that only the project's `t3.json` asks for, which a watch may not
- * read, and the switch to another model when a usage limit is reached.
+ * It differs where the phone uses more than these settings: the project's `t3.json`, usage limits,
+ * whether the project has threads yet, and the models that only one folder has. It also passes over
+ * a model whose agent is not allowed or not there, which the phone keeps and shows as a problem.
  */
 internal class Projects(
+  private val environmentId: String,
   val list: List<Project>,
-  private val config: JSONObject
+  private val config: JSONObject,
+  private val branches: (folder: String) -> JSONObject
 ) {
   private val settings = config.optJSONObject("settings") ?: JSONObject()
 
@@ -27,18 +32,14 @@ internal class Projects(
    * Blocks its thread. A new thread needs a model, so this fails with [Reason.MODEL] when the
    * environment has none that is ready.
    */
-  fun destination(client: EnvironmentClient, project: Project): Destination {
+  fun destination(project: Project): Destination {
     val overrides = overrides(project)
     val model = model(project, overrides)
       ?: throw RefusedException(Reason.MODEL, "No model is ready in this environment.")
-    return Destination(
-      client.environmentId,
-      project.id,
-      model,
-      overrides.text("defaultRuntimeMode") ?: settings.text("defaultRuntimeMode")
-        ?: "approval-required",
-      workspace(client, project, overrides)
-    )
+    // Every environment of today sends a mode; without one, the least access is the safe guess.
+    val mode = overrides.text("defaultRuntimeMode") ?: settings.text("defaultRuntimeMode")
+      ?: "approval-required"
+    return Destination(environmentId, project.id, model, mode, workspace(project, overrides))
   }
 
   /** Older environments keep two of the overrides in the project itself. */
@@ -70,14 +71,16 @@ internal class Projects(
     val ready = providers.filter { isReady(it, project) }
     val home = ready.find { it.isFor(default) }
     if (home != null) {
-      val model = home.model(default?.text("model"))
-      val isStale = model != null &&
-        (isHidden(home, model.text("slug")) || model.optBoolean("isLegacy"))
-      if (!isStale) return default
+      val name = default?.text("model")
+      val isOld = home.optJSONArray("models").objects()
+        .any { it.text("slug") == name && it.optBoolean("isLegacy") }
+      if (!isOld && !isHidden(home, home.model(name)?.text("slug"))) return default
     }
     val offered = ready.flatMap { provider ->
+      val order = preferences(provider)?.optJSONArray("modelOrder").strings()
       provider.optJSONArray("models").objects()
         .filterNot { isHidden(provider, it.text("slug")) }
+        .sortedBy { model -> order.indexOf(model.text("slug")).takeIf { it >= 0 } ?: order.size }
         .map { provider to it }
     }
     val (provider, model) = offered.find { (_, model) -> model.optBoolean("isDefault") }
@@ -99,11 +102,13 @@ internal class Projects(
   }
 
   private fun isHidden(provider: JSONObject, slug: String?): Boolean {
-    val hidden = settings.optJSONObject("providerModelPreferences")
-      ?.optJSONObject(provider.text("instanceId").orEmpty())
-      ?.optJSONArray("hiddenModels")
+    val hidden = preferences(provider)?.optJSONArray("hiddenModels")
     return slug in hidden.strings() && provider.model(slug)?.optBoolean("isCustom") != true
   }
+
+  private fun preferences(provider: JSONObject) =
+    settings.optJSONObject("providerModelPreferences")
+      ?.optJSONObject(provider.text("instanceId").orEmpty())
 
   private fun isOn(provider: JSONObject, project: Project): Boolean {
     val own = stored(project).optJSONObject("providerInstances")
@@ -123,24 +128,24 @@ internal class Projects(
       (allowed == null || provider.text("driver") in allowed.strings())
   }
 
-  /** A worktree must name what it starts from, and only a repository can have one. */
-  private fun workspace(
-    client: EnvironmentClient,
-    project: Project,
-    overrides: JSONObject
-  ): JSONObject {
-    val here = JSONObject().put("type", "root")
+  /**
+   * Never falls back to the project folder, where the user may be working. Without a `baseRef` the
+   * environment decides for a folder that is no repository, and refuses for one that is.
+   */
+  private fun workspace(project: Project, overrides: JSONObject): JSONObject {
     val mode = overrides.text("defaultThreadEnvMode") ?: settings.text("defaultThreadEnvMode")
-    if (mode != "worktree") return here
-    val refs = client.request("vcs.listRefs", JSONObject().put("cwd", project.folder)) as JSONObject
-    if (!refs.optBoolean("isRepo")) return here
-    val all = refs.optJSONArray("refs").objects()
-    val base = all.find { it.optBoolean("isDefault") }
-      ?: all.find { !it.optBoolean("isRemote") && it.optBoolean("current") }
-      ?: return here
+    if (mode != "worktree" || project.folder == config.text("scratchWorkspaceRoot")) {
+      return JSONObject().put("type", "root")
+    }
+    val worktree = JSONObject().put("type", "worktree")
+    val answer = branches(project.folder)
+    if (!answer.optBoolean("isRepo")) return worktree
+    val refs = answer.optJSONArray("refs").objects()
+    val base = refs.find { it.optBoolean("isDefault") }
+      ?: refs.find { !it.optBoolean("isRemote") && it.optBoolean("current") }
+      ?: return worktree
     val fromOrigin = "newWorktreesStartFromOrigin"
-    return JSONObject()
-      .put("type", "worktree")
+    return worktree
       .put("baseRef", base.text("name"))
       .put("startFromOrigin", overrides.optBoolean(fromOrigin, settings.optBoolean(fromOrigin)))
   }
@@ -148,13 +153,24 @@ internal class Projects(
   companion object {
     /** Blocks its thread. Pinned projects come first, then the ones that changed last. */
     fun of(client: EnvironmentClient): Projects {
-      val config = client.request("server.getConfig", JSONObject()) as JSONObject
+      val config = client.ask("server.getConfig", JSONObject())
       val list = client.projects().objects()
         .filter { it.isNull("archivedAt") && it.isNull("deletedAt") }
         .sortedByDescending { it.text("updatedAt") }
         .sortedBy { it.isNull("pinnedAt") }
-      return Projects(list.map(::Project), config)
+      val projects = try {
+        list.map(::Project)
+      } catch (error: JSONException) {
+        throw IOException("The environment sent an unreadable project.", error)
+      }
+      return Projects(client.environmentId, projects, config) { folder ->
+        client.ask("vcs.listRefs", JSONObject().put("cwd", folder))
+      }
     }
+
+    private fun EnvironmentClient.ask(method: String, payload: JSONObject) =
+      request(method, payload) as? JSONObject
+        ?: throw IOException("The environment sent an unreadable answer.")
 
     private fun JSONArray?.objects(): List<JSONObject> =
       if (this == null) emptyList() else (0 until length()).mapNotNull(::optJSONObject)
