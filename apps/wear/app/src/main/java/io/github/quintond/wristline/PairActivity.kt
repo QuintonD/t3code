@@ -129,7 +129,7 @@ internal class PairModel(application: Application) : AndroidViewModel(applicatio
           when (error.reason) {
             Reason.SIGN_IN -> R.string.pair_code_refused
             Reason.CLOCK -> R.string.pair_clock
-            Reason.VERSION, Reason.SPEECH -> R.string.pair_version
+            Reason.VERSION, Reason.SPEECH, Reason.MODEL -> R.string.pair_version
             Reason.REQUEST -> R.string.pair_not_allowed
             Reason.HOUR -> R.string.pair_one_hour
           }
