@@ -102,7 +102,7 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       ScrollingColumn { Announced(stringResource(state.step)) }
     }
     is SendState.Unsure -> ScrollingColumn {
-      Announced(stringResource(state.problem))
+      Announced(stringResource(state.problem, state.answer.orEmpty()))
       Button(onClick = model::sendAgain) { Text(stringResource(R.string.try_again)) }
       Detail(stringResource(R.string.start_over_warning))
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
@@ -230,7 +230,7 @@ private fun KeepAwake() {
 
 /** Tells recordings apart, because their words are known only once they are sent. */
 @Composable
-private fun recordedAt(recording: File) = stringResource(
+internal fun recordedAt(recording: File) = stringResource(
   R.string.recorded_at,
   DateUtils.formatDateTime(
     LocalContext.current,

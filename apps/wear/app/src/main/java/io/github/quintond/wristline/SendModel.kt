@@ -28,7 +28,7 @@ internal sealed interface SendState {
   class Working(@StringRes val step: Int) : SendState
 
   /** The thread may have started. Sending it again is safe, starting over can make a second one. */
-  class Unsure(@StringRes val problem: Int) : SendState
+  class Unsure(@StringRes val problem: Int, val answer: String? = null) : SendState
 
   data object Started : SendState
 }
@@ -157,8 +157,12 @@ internal class SendModel private constructor(application: Application, val recor
   private fun deliver(): SendState =
     attempt({ SendState.Unsure(it ?: R.string.send_unconfirmed) }) {
       val start = ThreadStart.load(saved)
-      start.send(client(start.environmentId)) { recording.delete() }
-      SendState.Started
+      try {
+        start.send(client(start.environmentId)) { recording.delete() }
+        SendState.Started
+      } catch (error: AnsweredException) {
+        SendState.Unsure(R.string.send_answered, error.message)
+      }
     }
 
   /** Goes on when the screen is left. */

@@ -67,6 +67,9 @@ internal class RefusedException(val reason: Reason, message: String) : Exception
   enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH, HOUR, MODEL }
 }
 
+/** The environment took the request and answered with an error, whose text is for people. */
+internal class AnsweredException(override val message: String) : IOException(message)
+
 /**
  * Talks to one environment. Every call blocks its thread. [onRenewed] gets the pairing to keep
  * from then on, because an access token lasts an hour.
@@ -443,8 +446,10 @@ private fun JSONObject.valueOrThrow(): Any? {
     val error = causes!!.optJSONObject(index)?.optJSONObject("error") ?: continue
     val tag = error.optString("_tag")
     val message = error.optString("message", tag)
-    val unauthorized = tag == "EnvironmentAuthorizationError"
-    throw if (unauthorized) RefusedException(Reason.REQUEST, message) else IOException(message)
+    throw when (tag) {
+      "EnvironmentAuthorizationError" -> RefusedException(Reason.REQUEST, message)
+      else -> AnsweredException(message)
+    }
   }
   throw IOException(NO_ANSWER)
 }
