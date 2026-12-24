@@ -41,9 +41,10 @@ internal class Notices(private val context: Context) {
     } else {
       AskActivity.intent(context, waiting, waiting.requestId)
     }
+    val place = placeOf(context, waiting.environmentId, waiting.project)
     val notice = builder(Channel.WAITING, open)
       .setContentTitle(context.getString(title(waiting, ask)))
-      .setSubText(listOfNotNull(waiting.project, waiting.title).joinToString(": "))
+      .setSubText(listOfNotNull(place, waiting.title).joinToString(": "))
       .addExtras(
         Bundle().apply {
           putString(REQUEST, waiting.requestId)
@@ -101,6 +102,7 @@ internal class Notices(private val context: Context) {
     val say = ThreadActivity.intent(context, ended, says = true)
     val notice = builder(Channel.ENDED, ThreadActivity.intent(context, ended, says = false))
       .setContentTitle(ended.title)
+      .setSubText(placeOf(context, ended.environmentId, ended.project))
       .say(
         when {
           ended.hasFailed -> context.getString(R.string.ended_failed, text).trim()

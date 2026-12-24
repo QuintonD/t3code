@@ -46,11 +46,12 @@ internal data class Working(
 )
 
 /** A thread whose agent stopped by itself, after the run [runId]. */
-internal class Ended(
+internal data class Ended(
   val environmentId: String,
   val threadId: String,
   val runId: String?,
   val title: String,
+  val project: String?,
   val hasFailed: Boolean,
   val error: String?
 )
@@ -94,7 +95,7 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         thread.getString("id"),
         request.getString("id"),
         drawn(thread.getString("title")),
-        projects[thread.text("projectId")]?.let(::drawn),
+        projectOf(thread),
         isQuestion = request.text("kind") == QUESTION,
         isElsewhere = request.optBoolean("userOnly"),
         since = request.text("createdAt")
@@ -110,7 +111,7 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         environmentId,
         thread.getString("id"),
         drawn(thread.getString("title")),
-        projects[thread.text("projectId")]?.let(::drawn)
+        projectOf(thread)
       )
     }
 
@@ -130,10 +131,13 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         thread.getString("id"),
         thread.text("latestRunId"),
         drawn(thread.getString("title")),
+        projectOf(thread),
         hasFailed,
         thread.text("lastError")
       ).takeIf { hasFailed || isDone }
     }
+
+  private fun projectOf(thread: JSONObject) = projects[thread.text("projectId")]?.let(::drawn)
 
   /** What the [thread] needs from the user, by the same rules: a request, or work that waits. */
   private fun need(thread: JSONObject): JSONObject? {

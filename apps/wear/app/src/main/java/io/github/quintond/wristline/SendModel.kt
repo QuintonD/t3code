@@ -61,6 +61,7 @@ internal class SendModel private constructor(application: Application, val recor
   var state by mutableStateOf<SendState>(SendState.Choose())
     private set
   private val saved = startOf(recording)
+  private val names = Names(application)
   private val choices = application.getSharedPreferences("destination", Context.MODE_PRIVATE)
   private val main = Handler(Looper.getMainLooper())
 
@@ -73,9 +74,7 @@ internal class SendModel private constructor(application: Application, val recor
     }
   }
 
-  /** An environment is known by its address until it has told its name. */
-  fun nameOf(pairing: Pairing): String =
-    choices.getString(NAME + pairing.environmentId, null) ?: pairing.address.shown()
+  fun nameOf(pairing: Pairing) = names.of(pairing, environments)
 
   fun show(next: SendState) {
     if (state !is SendState.Working) state = next
@@ -115,7 +114,7 @@ internal class SendModel private constructor(application: Application, val recor
   private fun receive(from: Pairing, answer: Offer) {
     offer = answer
     if (answer !is Offer.Ready) return
-    answer.projects.name?.let { choices.edit { putString(NAME + from.environmentId, it) } }
+    answer.projects.name?.let { names.save(from.environmentId, it) }
     val last = choices.getString(LAST_PROJECT + from.environmentId, null)
     project = answer.projects.list.run { find { it.id == last } ?: firstOrNull() }
   }
@@ -197,7 +196,6 @@ internal class SendModel private constructor(application: Application, val recor
   companion object {
     private const val LAST_ENVIRONMENT = "environment"
     private const val LAST_PROJECT = "project:"
-    private const val NAME = "name:"
 
     /** So that a screen that is opened again shows the work under way and does not start it twice. */
     private val working = HashMap<File, SendModel>()

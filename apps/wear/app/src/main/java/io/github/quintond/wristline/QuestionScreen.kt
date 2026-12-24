@@ -22,7 +22,7 @@ import androidx.wear.compose.material3.Text
 @Composable
 internal fun QuestionScreen(
   model: AskModel,
-  title: String,
+  about: String,
   open: AskState.Open,
   questions: Questions,
   onSay: (asked: String) -> Unit
@@ -32,7 +32,7 @@ internal fun QuestionScreen(
   BackHandler(enabled = answers.isNotEmpty()) { open.given = answers.dropLast(1) }
   if (question == null || !questions.canAnswer) {
     ScrollingColumn {
-      Detail(title)
+      Detail(about)
       questions.list.forEach { Announced(it.text) }
       Detail(stringResource(R.string.question_elsewhere))
     }
@@ -55,7 +55,8 @@ internal fun QuestionScreen(
   key(question) {
     ScrollingColumn {
       open.refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
-      Detail(if (questions.list.size == 1) title else "${answers.size + 1}/${questions.list.size}")
+      Detail(about)
+      if (questions.list.size > 1) Detail("${answers.size + 1}/${questions.list.size}")
       Announced(question.text)
       if (question.takesSeveral) {
         Several(question, isLast, onNext)

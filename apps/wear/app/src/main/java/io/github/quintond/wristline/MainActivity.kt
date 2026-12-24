@@ -72,7 +72,12 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
     Detail(stringResource(R.string.unofficial))
     WaitingThreads(model) { onOpen(AskActivity.intent(context, it)) }
     for (working in model.working) {
-      ThreadButton(working.title, R.string.working, working.project) {
+      ThreadButton(
+        working.title,
+        R.string.working,
+        model.computerOf(working.environmentId),
+        working.project
+      ) {
         onOpen(ThreadActivity.intent(context, working))
       }
     }
@@ -103,12 +108,14 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
 @Composable
 private fun WaitingThreads(model: HomeModel, onOpen: (Waiting) -> Unit) {
   for (waiting in model.waiting) {
+    val computer = model.computerOf(waiting.environmentId)
     if (waiting.isElsewhere) {
-      Detail("${waiting.title}: ${stringResource(R.string.approval_elsewhere)}")
+      val name = listOfNotNull(waiting.title, computer).joinToString()
+      Detail("$name: ${stringResource(R.string.approval_elsewhere)}")
       continue
     }
     val status = if (waiting.isQuestion) R.string.has_question else R.string.needs_approval
-    ThreadButton(waiting.title, status, waiting.project) { onOpen(waiting) }
+    ThreadButton(waiting.title, status, computer, waiting.project) { onOpen(waiting) }
   }
   if (model.isAsking) Detail(stringResource(R.string.loading))
   for ((pairing, problem) in model.failed) {
@@ -124,15 +131,21 @@ private fun WaitingThreads(model: HomeModel, onOpen: (Waiting) -> Unit) {
 }
 
 @Composable
-private fun ThreadButton(title: String, status: Int, project: String?, onClick: () -> Unit) {
+private fun ThreadButton(
+  title: String,
+  status: Int,
+  computer: String?,
+  project: String?,
+  onClick: () -> Unit
+) {
   FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
       Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2)
       Text(
-        listOfNotNull(stringResource(status), project).joinToString(),
+        listOfNotNull(stringResource(status), computer, project).joinToString(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         overflow = TextOverflow.Ellipsis,
-        maxLines = 1,
+        maxLines = if (computer == null) 1 else 2,
         style = MaterialTheme.typography.labelSmall
       )
     }

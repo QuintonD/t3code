@@ -60,14 +60,16 @@ class AskActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     isNew = savedInstanceState == null
-    val title = intent.getStringExtra(TITLE)!!
+    val environmentId = intent.getStringExtra(ENVIRONMENT)!!
+    val computer = Names(this).of(environmentId, Pairings(this).all())
+    val about = listOfNotNull(intent.getStringExtra(TITLE)!!, computer).joinToString("\n")
     // Now, because the content can wait until the watch is unlocked, and a tap before that is void.
     val model = model
     setContent {
       WristlineTheme {
         AskScreen(
           model,
-          title,
+          about,
           onSay = { say.launch(SayActivity.intent(this, it)) },
           onDone = ::finish
         )
@@ -136,7 +138,7 @@ class AskActivity : ComponentActivity() {
 @Composable
 private fun AskScreen(
   model: AskModel,
-  title: String,
+  about: String,
   onSay: (asked: String) -> Unit,
   onDone: () -> Unit
 ) {
@@ -149,8 +151,8 @@ private fun AskScreen(
     is AskState.Failed -> Notice(state.problem, R.string.try_again, model::load)
     is AskState.Open -> key(state) {
       when (val ask = state.ask) {
-        is Approval -> Request(title, ask, state.refusal) { model.send(Answer(ask, it)) }
-        is Questions -> QuestionScreen(model, title, state, ask, onSay)
+        is Approval -> Request(about, ask, state.refusal) { model.send(Answer(ask, it)) }
+        is Questions -> QuestionScreen(model, about, state, ask, onSay)
       }
     }
     is AskState.Unsure ->
@@ -167,14 +169,14 @@ private fun AskScreen(
  */
 @Composable
 private fun Request(
-  title: String,
+  about: String,
   approval: Approval,
   refusal: String?,
   answer: (approves: Boolean) -> Unit
 ) {
   ScrollingColumn(edge = 26.dp, gap = 4.dp) {
     refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
-    Detail(title)
+    Detail(about)
     Text(
       approval.app ?: stringResource(titleOf(approval.kind)),
       style = MaterialTheme.typography.titleMedium,

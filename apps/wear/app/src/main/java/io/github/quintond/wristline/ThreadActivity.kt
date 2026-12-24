@@ -48,12 +48,13 @@ class ThreadActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    val title = intent.getStringExtra(TITLE)!!
+    val place = placeOf(this, intent.getStringExtra(ENVIRONMENT)!!, intent.getStringExtra(PROJECT))
+    val subject = Subject(intent.getStringExtra(TITLE)!!, place)
     setContent {
       WristlineTheme {
         ThreadScreen(
           model,
-          title,
+          subject,
           onAsk = { startActivity(AskActivity.intent(this, waitingFor(it), it.requestId)) },
           onSay = ::listen,
           onDone = ::finish
@@ -104,39 +105,51 @@ class ThreadActivity : ComponentActivity() {
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val TITLE = "title"
+    private const val PROJECT = "project"
     private const val SAYS = "says"
     private const val REPLY = "reply"
 
     fun intent(context: Context, working: Working): Intent =
-      intent(context, working.environmentId, working.threadId, working.title)
+      intent(context, working.environmentId, working.threadId, working.title, working.project)
 
     /** It opens already listening if the user [says] something at once. */
     fun intent(context: Context, ended: Ended, says: Boolean): Intent =
-      intent(context, ended.environmentId, ended.threadId, ended.title)
+      intent(context, ended.environmentId, ended.threadId, ended.title, ended.project)
         .putExtra(SAYS, says)
         // Android ignores extras when it compares intents. For one that it has seen it would only
         // bring the app forward, with whatever thread was open last.
         .setIdentifier("${ended.environmentId}/${ended.threadId}/${ended.runId}/$says")
 
-    private fun intent(context: Context, environmentId: String, threadId: String, title: String) =
-      Intent(context, ThreadActivity::class.java)
-        .putExtra(ENVIRONMENT, environmentId)
-        .putExtra(THREAD, threadId)
-        .putExtra(TITLE, title)
+    private fun intent(
+      context: Context,
+      environmentId: String,
+      threadId: String,
+      title: String,
+      project: String?
+    ) = Intent(context, ThreadActivity::class.java)
+      .putExtra(ENVIRONMENT, environmentId)
+      .putExtra(THREAD, threadId)
+      .putExtra(TITLE, title)
+      .putExtra(PROJECT, project)
   }
+}
+
+/** What the user speaks to. The [place] tells it from another thread with the same [title]. */
+private class Subject(val title: String, val place: String?) {
+  override fun toString() = listOfNotNull(title, place).joinToString("\n")
 }
 
 @Composable
 private fun ThreadScreen(
   model: ThreadModel,
-  title: String,
+  subject: Subject,
   onAsk: (Ask) -> Unit,
   onSay: () -> Unit,
   onDone: () -> Unit
 ) {
   val spoken = model.hearing.spoken
   if (spoken != null) {
-    SpokenWords(model.hearing, spoken, title, R.string.send, model::send)
+    SpokenWords(model.hearing, spoken, "$subject", R.string.send, model::send)
     return
   }
   when (val state = model.state) {
@@ -160,20 +173,21 @@ private fun ThreadScreen(
       Button(onClick = onDone) { Text(stringResource(R.string.done)) }
       FollowButton()
     }
-    is ThreadState.Open -> OpenThread(title, state, onAsk, onSay)
+    is ThreadState.Open -> OpenThread(subject, state, onAsk, onSay)
   }
 }
 
 @Composable
 private fun OpenThread(
-  title: String,
+  subject: Subject,
   state: ThreadState.Open,
   onAsk: (Ask) -> Unit,
   onSay: () -> Unit
 ) = ScrollingColumn {
   val glance = state.glance
   state.refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
-  Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+  Text(subject.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+  subject.place?.let { Detail(it) }
   when (glance.status) {
     in BUSY -> Detail(stringResource(R.string.working))
     "failed" -> Detail(stringResource(R.string.ended_failed, "").trim())

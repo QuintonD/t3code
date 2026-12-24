@@ -38,7 +38,11 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
       answers[pairing.environmentId]?.takeIf { it.waiting == null }?.let { pairing to it.problem }
     }
   private val pairings = Pairings(application)
+  private val names = Names(application)
   private val main = Handler(Looper.getMainLooper())
+
+  /** Only where this watch knows several. */
+  fun computerOf(environmentId: String) = names.of(environmentId, paired)
 
   fun open() {
     close()
