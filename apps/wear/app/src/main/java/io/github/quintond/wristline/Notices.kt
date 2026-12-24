@@ -124,7 +124,9 @@ internal class Notices(private val context: Context) {
     context.getString(R.string.follow_away_detail, name)
   )
 
-  fun clearAway(name: String) = manager.cancel(name, AWAY)
+  /** Takes that back for the computer [name], or for all without one. */
+  fun clearAway(name: String? = null) = active(AWAY).filter { name == null || it.tag == name }
+    .forEach { manager.cancel(it.tag, it.id) }
 
   private fun showSilence(id: Int, tag: String, @StringRes title: Int, text: String) =
     manager.notify(

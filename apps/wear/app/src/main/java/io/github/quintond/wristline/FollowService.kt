@@ -69,6 +69,8 @@ class FollowService : Service() {
   override fun onCreate() {
     super.onCreate()
     notices = Notices(this)
+    // Of a service that Android killed.
+    notices.clearAway()
     ContextCompat.registerReceiver(
       this,
       unlocks,
@@ -216,6 +218,7 @@ class FollowService : Service() {
     private var busy = emptySet<String>()
     private var isConnecting = false
     private var isCompleting = false
+    private var isAgain = false
     private var triedAt = 0L
     private var failures = 0
 
@@ -255,13 +258,16 @@ class FollowService : Service() {
       if (isClosed) return
       if (threadId != null && threadId !in told) started += threadId
       if (isUp) heard?.let(::look)
-      // What was heard last may not know of it yet.
-      if (threadId != null && threadId in started) isLive = true
+      // Until it answers, nobody knows whether the thread still works.
+      if (!isUp && threadId != null && threadId in started) isLive = true
     }
 
     /** Does now what waits for a later check. */
     fun retry() {
       readAt = 0L
+      pause = CHECK
+      // The one under way may have failed already.
+      isAgain = isCompleting
       connect()
     }
 
@@ -337,12 +343,19 @@ class FollowService : Service() {
       thread {
         val late = synchronized(this) { unread.values.toList() }
         for (waiting in late) awake { read(waiting)?.let { fill(waiting, it.ask) } }
-        if (late.isNotEmpty()) {
-          // Some may never be readable.
-          readAt = elapsedRealtime() + pause
-          pause = minOf(pause * 2, UNREACHABLE)
-        }
-        main.post { isCompleting = false }
+        main.post { onCompleted(wasNeeded = late.isNotEmpty()) }
+      }
+    }
+
+    private fun onCompleted(wasNeeded: Boolean) {
+      isCompleting = false
+      if (isAgain) {
+        isAgain = false
+        complete()
+      } else if (wasNeeded) {
+        // Some may never be readable.
+        readAt = elapsedRealtime() + pause
+        pause = minOf(pause * 2, UNREACHABLE)
       }
     }
 
