@@ -88,6 +88,20 @@ internal class AskModel(
   fun onScreen(isOnScreen: Boolean) {
     this.isOnScreen = isOnScreen
     tellTooLate()
+    if (isOnScreen) recheck()
+  }
+
+  /**
+   * Someone else can have answered while this lay behind other screens. Only that is shown: another
+   * request that took its place could get a tap that was meant for this one.
+   */
+  private fun recheck() {
+    val open = state as? AskState.Open ?: return
+    val requestId = open.ask.requestId
+    thread {
+      val next = read(requestId, isAnswer = false)
+      main.post { if (state === open && next is AskState.Closed) settle(next, requestId) }
+    }
   }
 
   /** The user is done with what the screen says. */
