@@ -24,7 +24,7 @@
   <string name="pair_code">Code</string>
   <string name="pair_warning">Anyone holding this watch unlocked can start work on that computer.</string>
   <string name="pair_working">Pairing</string>
-  <string name="pair_slow">Still trying to reach that computer</string>
+  <string name="pair_slow">Still trying</string>
   <string name="paired_with">Paired with %1$s</string>
   <string name="pair_moved">Use a new address?</string>
   <string name="pair_moved_detail">%2$s instead of %1$s, only if both are yours.</string>
@@ -34,7 +34,7 @@
   <string name="pair_not_https">That address is not encrypted. Use one that starts with https.</string>
   <string name="pair_not_found">T3 Code did not answer at that address. Check it, and the connection of this watch.</string>
   <string name="pair_no_such_name">This watch cannot find that name. Check its spelling, and the connection of this watch.</string>
-  <string name="pair_private">The watch must reach that computer itself. If it is in a private network such as Tailscale, turn on T3 Connect there and use that address.</string>
+  <string name="pair_private">This watch must reach the computer itself. For one in a private network, such as Tailscale, use its T3 Connect address.</string>
   <string name="pair_bad_certificate">The certificate of that address is not trusted. Check the address, and the date of this watch.</string>
   <string name="pair_not_t3">That address did not answer as T3 Code does. Check it, and that T3 Code is running.</string>
   <string name="pair_unfinished">Pairing did not finish. Try again, and make a new code if this one is refused.</string>

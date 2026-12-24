@@ -56,6 +56,10 @@ import okhttp3.HttpUrl
 
 private const val SLOW_MILLIS = 5_000L
 
+/** What an address in a private network ends in, where only T3 Connect helps. */
+private val UNREACHABLE =
+  setOf(R.string.pair_no_such_name, R.string.pair_not_found, R.string.pair_not_https)
+
 class PairActivity : ComponentActivity() {
   private val model by viewModels<PairModel>()
 
@@ -209,7 +213,7 @@ private fun PairScreen(model: PairModel, onDone: () -> Unit) {
   }
 }
 
-/** An address that nobody answers at takes half a minute, which looks like a screen that hangs. */
+/** An address that nobody answers at can take half a minute, which looks like a screen that hangs. */
 @Composable
 private fun Working() {
   var isSlow by remember { mutableStateOf(false) }
@@ -217,6 +221,7 @@ private fun Working() {
     delay(SLOW_MILLIS)
     isSlow = true
   }
+  KeepAwake()
   ScrollingColumn {
     Announced(stringResource(R.string.pair_working))
     if (isSlow) Announced(stringResource(R.string.pair_slow), MaterialTheme.typography.bodySmall)
@@ -231,9 +236,7 @@ private fun Form(model: PairModel, @StringRes problem: Int?) {
   BackHandler(enabled = WindowInsets.isImeVisible) { keyboard?.hide() }
   ScrollingColumn {
     Announced(stringResource(problem ?: R.string.pair_a_computer))
-    if (problem == R.string.pair_no_such_name || problem == R.string.pair_not_found) {
-      Detail(stringResource(R.string.pair_private))
-    }
+    if (problem in UNREACHABLE) Detail(stringResource(R.string.pair_private))
     Field(
       R.string.pair_link,
       model.link,

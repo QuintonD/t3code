@@ -59,9 +59,9 @@ Open **Wristline**, choose **Pair a computer**, and type or paste a pairing link
 address. The link that a server prints when it starts is refused, because its sign-in ends after an
 hour.
 
-The watch must reach that address itself. One in a private network, such as Tailscale, mostly does
-not work from a watch. Turn on **T3 Connect** under **Sharing & access** instead and copy the **MCP
-URL** there: without `/mcp` at the end it is the address of the computer.
+The watch must reach that address itself, and one in a private network, such as Tailscale, may not
+work from a watch. Then turn on **T3 Connect** under **Sharing & access** on that computer, copy the
+**MCP URL** there and type it as the address. If it says `localhost`, T3 Connect is not on yet.
 
 A code that cannot start work is refused too. If it leaves a **Wristline** entry under
 **Sharing & access**, remove that.
