@@ -61,7 +61,8 @@ hour.
 
 The watch must reach that address itself, and one in a private network, such as Tailscale, may not
 work from a watch. Then turn on **T3 Connect** under **Sharing & access** on that computer, copy the
-**MCP URL** there and type it as the address. If it says `localhost`, T3 Connect is not on yet.
+**MCP URL** there and type it as the address. If that is missing, says `localhost` or is still the
+private address, T3 Connect is not on yet.
 
 A code that cannot start work is refused too. If it leaves a **Wristline** entry under
 **Sharing & access**, remove that.

@@ -56,7 +56,7 @@ import okhttp3.HttpUrl
 
 private const val SLOW_MILLIS = 5_000L
 
-/** What an address in a private network ends in, where only T3 Connect helps. */
+/** What an address in a private network ends in, where T3 Connect helps. */
 private val UNREACHABLE =
   setOf(R.string.pair_no_such_name, R.string.pair_not_found, R.string.pair_not_https)
 
