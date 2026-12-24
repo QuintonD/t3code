@@ -125,8 +125,11 @@ internal class Notices(private val context: Context) {
   )
 
   /** Takes that back for the computer [name], or for all without one. */
-  fun clearAway(name: String? = null) = active(AWAY).filter { name == null || it.tag == name }
-    .forEach { manager.cancel(it.tag, it.id) }
+  fun clearAway(name: String? = null) {
+    // One that was just posted may not be among the active yet.
+    val names = if (name == null) active(AWAY).map { it.tag } else listOf(name)
+    for (each in names) manager.cancel(each, AWAY)
+  }
 
   private fun showSilence(id: Int, tag: String, @StringRes title: Int, text: String) =
     manager.notify(

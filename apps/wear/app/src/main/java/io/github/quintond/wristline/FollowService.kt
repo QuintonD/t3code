@@ -195,6 +195,9 @@ class FollowService : Service() {
 
     @Volatile private var heardAt = elapsedRealtime()
 
+    /** When the user last wanted alerts. */
+    @Volatile private var askedAt = 0L
+
     @Volatile private var client: EnvironmentClient? = null
 
     @Volatile private var isUp = false
@@ -232,10 +235,13 @@ class FollowService : Service() {
 
     @Volatile private var upAt = 0L
 
-    fun isIdle(now: Long) = (!isLive || isAway) && now - liveAt > IDLE
+    /** A connection that has been silent since the user asked may be dead, and hide a new thread. */
+    private val isNeeded get() = isLive || heardAt < askedAt
+
+    fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE
 
     /** An agent there may need the user or end without anyone here hearing of it. */
-    val isMissed get() = isAway && isLive
+    val isMissed get() = isAway && isNeeded
 
     /** A single lost connection is normal, and is back before it matters. */
     val isLost get() = !isUp && elapsedRealtime() - heardAt > SILENCE
@@ -243,6 +249,7 @@ class FollowService : Service() {
     /** The user wants alerts from now on, and may have started [threadId]. */
     fun renew(threadId: String?) {
       liveAt = elapsedRealtime()
+      askedAt = liveAt
       if (isAway) {
         isAway = false
         heardAt = liveAt
@@ -323,7 +330,7 @@ class FollowService : Service() {
         wasSteady -> connect()
         !isAway && failures >= TRIES && elapsedRealtime() - heardAt > UNREACHABLE -> {
           isAway = true
-          if (!endsIdle(elapsedRealtime()) && isLive) notices.showAway(name)
+          if (!endsIdle(elapsedRealtime()) && isNeeded) notices.showAway(name)
         }
       }
     }
