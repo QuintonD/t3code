@@ -29,7 +29,7 @@ internal sealed interface AskState {
 
   class Answered(@StringRes val done: Int) : AskState
 
-  /** Answered or ended. With [isRefusal] the user had answered it here, and that was not applied. */
+  /** Answered or ended. With [isRefusal] the user has just answered it, and that changed nothing. */
   class Closed(val isRefusal: Boolean) : AskState
 }
 
@@ -74,7 +74,7 @@ internal class AskModel(
 
   fun load() {
     val only = shownId.takeIf { unsent != null }
-    work(AskState.Loading, only) { read(only) }
+    work(AskState.Loading, only) { read(only, isAnswer = false) }
   }
 
   /** Reads the request first. One that says something else by now is shown instead. */
@@ -127,8 +127,15 @@ internal class AskModel(
       }
     }
 
-  /** After a refusal, only the request that was answered is of interest. */
-  private fun read(requestId: String? = null, refusal: String? = null): AskState =
+  /**
+   * After a refusal, only the request that was answered is of interest. With [isAnswer] the user
+   * answered it just now.
+   */
+  private fun read(
+    requestId: String?,
+    refusal: String? = null,
+    isAnswer: Boolean = true
+  ): AskState =
     attempt({ AskState.Failed(it ?: R.string.send_unreachable) }) {
       val open = try {
         pairings.client(environmentId).asks(threadId)
@@ -140,7 +147,7 @@ internal class AskModel(
       } else {
         open.find { it.requestId == requestId }
       }
-      ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed(isRefusal = requestId != null)
+      ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed(isRefusal = isAnswer)
     }
 
   /**
