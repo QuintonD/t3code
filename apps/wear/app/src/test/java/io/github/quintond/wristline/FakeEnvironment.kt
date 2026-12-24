@@ -56,6 +56,9 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
   /** It then cannot tell what its thread waits for. */
   @Volatile var hidesThreads = false
 
+  /** It then takes nothing, and says so. */
+  @Volatile var refuses = false
+
   /** It then does what it is asked, but the connection ends before it says so. */
   @Volatile var losesAnswers = false
 
@@ -103,6 +106,8 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
     return JSONObject()
       .put("runtimeRequests", JSONArray().put(request))
       .put("turnItems", JSONArray().put(item))
+      .put("messages", JSONArray())
+      .put("runs", JSONArray())
   }
 
   private inner class Socket : WebSocketListener() {
@@ -119,8 +124,13 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
           val isRepeated = commands.any { "$it" == "$command" }
           commands += command
           val isOpen = isPending && command.optString("requestId", requestId) == requestId
-          if (isOpen) taken = command
-          if (isOpen || isRepeated) DONE.also { isPending = false } else REFUSED
+          if (refuses || !(isOpen || isRepeated)) {
+            REFUSED
+          } else {
+            if (isOpen) taken = command
+            isPending = false
+            DONE
+          }
         }
         else -> error("This stands in for less than was asked: $text")
       }

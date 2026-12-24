@@ -52,6 +52,9 @@ internal class ThreadModel(
   val hearing = Hearing(pairings, environmentId)
   private val main = Handler(Looper.getMainLooper())
 
+  /** Why the environment did not take the last message. It stays until the user sends another. */
+  @Volatile private var refusal: String? = null
+
   init {
     unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
   }
@@ -72,9 +75,7 @@ internal class ThreadModel(
     (state as? ThreadState.Held)?.let(::recheck)
     if (state is ThreadState.Failed) state = ThreadState.Loading
     val before = state
-    // A refusal stays until the user has done something about it.
-    val isOpen = before is ThreadState.Open && before.refusal == null
-    if (!isOpen && before != ThreadState.Loading) return
+    if (before !is ThreadState.Open && before != ThreadState.Loading) return
     thread {
       val next = read()
       main.post { if (state === before) state = next }
@@ -116,6 +117,7 @@ internal class ThreadModel(
       return
     }
     state = ThreadState.Sending
+    refusal = null
     thread {
       // One that may have arrived goes first, because the environment knows only its own IDs.
       val sent = ReplyTo.of(recording)?.sent?.let { FollowUp(it, recording) }
@@ -152,11 +154,12 @@ internal class ThreadModel(
       } catch (error: AnsweredException) {
         // The environment can repeat its answer to the same message for good.
         replyTo?.with(sent = null)?.save(message.recording)
-        read(error.message)
+        refusal = error.message
+        read()
       }
     }
 
-  private fun read(refusal: String? = null): ThreadState =
+  private fun read(): ThreadState =
     attempt({ ThreadState.Failed(it ?: R.string.send_unreachable) }) {
       try {
         ThreadState.Open(pairings.client(environmentId).glance(threadId), refusal)

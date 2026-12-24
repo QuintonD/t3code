@@ -15,11 +15,15 @@ import kotlin.concurrent.thread
 internal sealed interface AskState {
   data object Loading : AskState
 
-  /** The next try is about the same request, if any, and what the user has just [given] to it. */
+  /**
+   * The next try is about the same request, if any, and what the user has just [given] to it, with
+   * the [refusal] of that.
+   */
   class Failed(
     @StringRes val problem: Int,
     val requestId: String? = null,
-    val given: Verdict? = null
+    val given: Verdict? = null,
+    val refusal: String? = null
   ) : AskState
 
   /** [refusal] is why the environment did not take the last answer. */
@@ -94,7 +98,7 @@ internal class AskModel(
   fun load() {
     val failed = state as? AskState.Failed
     val only = failed?.requestId ?: shownId
-    work(AskState.Loading, only) { read(only, given = failed?.given) }
+    work(AskState.Loading, only) { read(only, failed?.refusal, failed?.given) }
   }
 
   fun onScreen(isOnScreen: Boolean) {
@@ -221,7 +225,7 @@ internal class AskModel(
     refusal: String? = null,
     given: Verdict? = null
   ): AskState =
-    attempt({ AskState.Failed(it ?: R.string.send_unreachable, requestId, given) }) {
+    attempt({ AskState.Failed(it ?: R.string.send_unreachable, requestId, given, refusal) }) {
       val requests = try {
         pairings.client(environmentId).requests(threadId)
       } catch (_: ThreadGoneException) {

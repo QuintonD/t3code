@@ -267,6 +267,33 @@ class AnswerTest {
     assertEquals("Use the other table", environment.commands.first().getString("text"))
   }
 
+  /** What the agent waits for can change below it, and the computer can be out of reach meanwhile. */
+  @Test fun aRefusalStaysWhenItsScreenIsReadAgain() {
+    environment.refuses = true
+    val request = opened()
+    val thread = ThreadModel(app, ENVIRONMENT, THREAD)
+    environment.hidesThreads = true
+    request.send(Answer(request.shown(), approves = true))
+    thread.send(FollowUp(THREAD, "Use the other table", recorded(replyTo())))
+    await { request.state is AskState.Failed && thread.state is ThreadState.Failed }
+
+    environment.hidesThreads = false
+    request.load()
+    thread.load()
+    await { request.state is AskState.Open && thread.state is ThreadState.Open }
+    val refusal = (request.state as AskState.Open).refusal!!
+    val before = thread.state as ThreadState.Open
+    assertEquals(refusal, before.refusal)
+    assertEquals(REQUEST, before.glance.ask!!.requestId)
+
+    environment.isPending = false
+    thread.load()
+    await { thread.state !== before }
+    val after = thread.state as ThreadState.Open
+    assertEquals(refusal, after.refusal)
+    assertNull(after.glance.ask)
+  }
+
   @Test fun aSpokenAnswerThatOutlivesItsScreenArrivesOnce() {
     environment.question = NAME
     val replyTo = replyTo("$REQUEST name")
