@@ -176,6 +176,16 @@ class AnswerTest {
     assertTrue(environment.commands.isEmpty())
   }
 
+  /** Nor does the next request take its place, which the user has not been told of. */
+  @Test fun aTapThatDoesNotCountStaysWithItsRequest() {
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceLocked(true)
+    environment.requestId = "next"
+    val model = modelOf(screen(approving()).setup())
+    await { model.state != AskState.Loading }
+
+    assertEquals(R.string.approval_closed, (model.state as AskState.Closed).text)
+  }
+
   @Test fun whatIsTooLongToReadCannotBeApproved() {
     environment.prompt = "x".repeat(2_001)
 

@@ -55,8 +55,8 @@ internal class Unsent(val asked: String, val recording: File, val asksToSend: Bo
 internal class Tapped(val requestId: String, val text: String, val approves: Boolean)
 
 /**
- * Shows what the thread [subject] waits for, the request [shownId] before any other, and sends the answer,
- * never later than the user asked for. With an [unsent] answer only its own request will do.
+ * Shows what the thread [subject] waits for, or only the request [shownId] if the user was told of
+ * that one, and sends the answer, never later than the user asked for.
  */
 internal class AskModel(
   application: Application,
@@ -93,7 +93,7 @@ internal class AskModel(
 
   fun load() {
     val failed = state as? AskState.Failed
-    val only = failed?.requestId ?: shownId.takeIf { unsent != null }
+    val only = failed?.requestId ?: shownId
     work(AskState.Loading, only) { read(only, given = failed?.given) }
   }
 
@@ -227,11 +227,7 @@ internal class AskModel(
         null
       }
       val open = requests?.open.orEmpty()
-      val ask = if (requestId == null) {
-        open.find { it.requestId == shownId } ?: open.firstOrNull()
-      } else {
-        open.find { it.requestId == requestId }
-      }
+      val ask = open.find { requestId == null || it.requestId == requestId }
       val known = requestId?.let { requests?.verdictOf(it) }
       when {
         ask != null -> AskState.Open(ask, refusal)

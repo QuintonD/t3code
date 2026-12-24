@@ -147,7 +147,7 @@ class AskActivity : ComponentActivity() {
     private const val ASKED = "asked"
     private const val UNSENT = "unsent"
 
-    /** [requestId] is the one to show, if the user was told which. */
+    /** [requestId] is the only one to show, if the user was told which. */
     fun intent(context: Context, waiting: Waiting, requestId: String? = null): Intent =
       Intent(context, AskActivity::class.java)
         .putExtra(ENVIRONMENT, waiting.environmentId)
