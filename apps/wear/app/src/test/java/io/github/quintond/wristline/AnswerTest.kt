@@ -322,8 +322,31 @@ class AnswerTest {
     assertEquals("Red", environment.commands.single().getJSONObject("answers").getString("name"))
   }
 
-  private fun recorded(replyTo: ReplyTo? = null): File {
-    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
+  /** The words become a reply when their question is closed, and an older screen still has them. */
+  @Test fun aReplyThatMayHaveArrivedIsNotForgotten() {
+    environment.question = NAME
+    val answer = replyTo("$REQUEST name")
+    val recording = recorded(answer)
+    val unsure = recorded(answer.with(JSONObject().put("requestId", REQUEST)), at = 1766000000001)
+    val (old, other) = List(2) { AskModel(app, subject) }
+    await { old.state is AskState.Open && other.state is AskState.Open }
+    other.answer("Red")
+    await { other.state is AskState.Answered }
+    // It would be a second message if the answer had arrived.
+    assertEquals(answer.asked, ReplyTo.of(unsure)!!.asked)
+
+    val reply = ReplyTo.of(recording)!!
+    assertNull(reply.asked)
+    val sent = FollowUp(THREAD, "Blue", recording).command
+    reply.with(sent).save(recording)
+    old.answer("Blue", recording)
+    val rebuilt = keptBy(answer, recording)
+    await { old.state is AskState.Closed && rebuilt.state is AskState.Closed }
+    assertEquals("$sent", "${ReplyTo.of(recording)!!.sent}")
+  }
+
+  private fun recorded(replyTo: ReplyTo? = null, at: Long = 1766000000000): File {
+    val recording = File(app.filesDir, "recordings/$at.pcm")
     recording.parentFile!!.mkdirs()
     recording.writeBytes(ByteArray(32_000) { 1 })
     replyTo?.save(recording)
@@ -334,8 +357,11 @@ class AnswerTest {
     ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null, asked)
 
   /** Opened from home with a recording that answers the question [asked]. */
-  private fun keptFor(asked: String): AskModel {
-    val unsent = Unsent(asked, recorded(replyTo(asked)), asksToSend = true)
+  private fun keptFor(asked: String) = replyTo(asked).let { keptBy(it, recorded(it)) }
+
+  private fun keptBy(replyTo: ReplyTo, recording: File): AskModel {
+    val asked = replyTo.asked!!
+    val unsent = Unsent(asked, recording, asksToSend = true)
     return AskModel(app, subject, Questions.requestOf(asked), unsent = unsent)
   }
 

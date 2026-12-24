@@ -73,7 +73,9 @@ internal class AskModel(
   private var isOnScreen = false
 
   init {
-    val sent = unsent?.run { ReplyTo.of(recording)?.sent?.let { Answer(it, recording) } }
+    val sent = unsent?.run {
+      ReplyTo.of(recording)?.takeIf { it.asked == asked }?.sent?.let { Answer(it, recording) }
+    }
     when {
       tapped != null -> answer(tapped)
       sent != null -> {
@@ -153,9 +155,17 @@ internal class AskModel(
       return
     }
     work(AskState.Sending, answer.requestId, claimed) {
-      if (recordings.all(File::exists)) deliver(answer) else AskState.Failed(R.string.send_gone)
+      when {
+        !recordings.all(File::exists) -> AskState.Failed(R.string.send_gone)
+        // Then the request is closed, and the note about the reply must stay.
+        recordings.any(::isReply) -> read(answer.requestId, given = answer.verdict)
+        else -> deliver(answer)
+      }
     }
   }
+
+  /** Another screen can have seen that the question is closed, see [keepForThread]. */
+  private fun isReply(recording: File) = ReplyTo.of(recording)?.run { asked == null } ?: false
 
   private fun deliver(answer: Answer): AskState =
     attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
