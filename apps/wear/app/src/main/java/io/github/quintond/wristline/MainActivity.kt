@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -16,7 +18,6 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import java.io.File
 
 class MainActivity : ComponentActivity() {
   private val model by viewModels<HomeModel>()
@@ -25,13 +26,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     setContent {
       WristlineTheme {
-        HomeScreen(
-          model,
-          onAsk = { startActivity(AskActivity.intent(this, it)) },
-          onDictate = { startActivity(Intent(this, DictateActivity::class.java)) },
-          onSend = { startActivity(SendActivity.intent(this, it)) },
-          onPair = { startActivity(Intent(this, PairActivity::class.java)) }
-        )
+        HomeScreen(model, ::startActivity)
       }
     }
   }
@@ -43,26 +38,31 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(
-  model: HomeModel,
-  onAsk: (Waiting) -> Unit,
-  onDictate: () -> Unit,
-  onSend: (File) -> Unit,
-  onPair: () -> Unit
-) {
+private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
+  val context = LocalContext.current
   ScrollingColumn {
-    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+    val count = model.waiting.size
     Text(
-      stringResource(R.string.unofficial),
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      style = MaterialTheme.typography.bodyMedium,
-      textAlign = TextAlign.Center
+      if (count == 0) {
+        stringResource(R.string.app_name)
+      } else {
+        pluralStringResource(R.plurals.need_you, count, count)
+      },
+      style = MaterialTheme.typography.titleLarge
     )
-    WaitingThreads(model, onAsk)
+    Detail(stringResource(R.string.unofficial))
+    WaitingThreads(model) { onOpen(AskActivity.intent(context, it)) }
+    for (working in model.working) {
+      ThreadButton(working.title, R.string.working, working.project) {
+        onOpen(ThreadActivity.intent(context, working))
+      }
+    }
     if (model.isActive || FollowService.isRunning) FollowButton()
-    Button(onClick = onDictate) { Text(stringResource(R.string.dictate)) }
+    Button(onClick = { onOpen(Intent(context, DictateActivity::class.java)) }) {
+      Text(stringResource(R.string.dictate))
+    }
     for (recording in model.unsent) {
-      FilledTonalButton(onClick = { onSend(recording) }) {
+      FilledTonalButton(onClick = { onOpen(SendActivity.intent(context, recording)) }) {
         Column {
           Text(stringResource(R.string.send_recording))
           if (model.unsent.size > 1) {
@@ -75,7 +75,7 @@ private fun HomeScreen(
       val names = model.paired.joinToString { it.address.shown() }
       Detail(stringResource(R.string.paired_with, names))
     }
-    FilledTonalButton(onClick = onPair) {
+    FilledTonalButton(onClick = { onOpen(Intent(context, PairActivity::class.java)) }) {
       Text(stringResource(R.string.pair_a_computer), textAlign = TextAlign.Center)
     }
   }
@@ -89,16 +89,7 @@ private fun WaitingThreads(model: HomeModel, onOpen: (Waiting) -> Unit) {
       continue
     }
     val status = if (waiting.isQuestion) R.string.has_question else R.string.needs_approval
-    FilledTonalButton(onClick = { onOpen(waiting) }, modifier = Modifier.fillMaxWidth()) {
-      Column {
-        Text(waiting.title, overflow = TextOverflow.Ellipsis, maxLines = 2)
-        Text(
-          listOfNotNull(stringResource(status), waiting.project).joinToString(),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.labelSmall
-        )
-      }
-    }
+    ThreadButton(waiting.title, status, waiting.project) { onOpen(waiting) }
   }
   if (model.isAsking) Detail(stringResource(R.string.loading))
   for ((pairing, problem) in model.failed) {
@@ -110,5 +101,19 @@ private fun WaitingThreads(model: HomeModel, onOpen: (Waiting) -> Unit) {
         "$name: ${stringResource(problem)}"
       }
     )
+  }
+}
+
+@Composable
+private fun ThreadButton(title: String, status: Int, project: String?, onClick: () -> Unit) {
+  FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
+      Text(title, overflow = TextOverflow.Ellipsis, maxLines = 2)
+      Text(
+        listOfNotNull(stringResource(status), project).joinToString(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmall
+      )
+    }
   }
 }

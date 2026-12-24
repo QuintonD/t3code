@@ -9,7 +9,7 @@ import org.json.JSONObject
 /** Kinds that no T3 Code app shows as something to answer. */
 internal val OTHER_KINDS = setOf("auth_refresh", "dynamic_tool_call")
 
-private val BUSY = setOf("queued", "preparing", "starting", "running", "waiting")
+internal val BUSY = setOf("queued", "preparing", "starting", "running", "waiting")
 
 /** As often a server that was left running as something to wait for, unless the agent says so. */
 private val BACKGROUND = setOf("command", "monitor")
@@ -36,6 +36,14 @@ internal data class Waiting(
     false
   }
 }
+
+/** A thread whose agent is at work. */
+internal data class Working(
+  val environmentId: String,
+  val threadId: String,
+  val title: String,
+  val project: String?
+)
 
 /** A thread whose agent stopped by itself, after the run [runId]. */
 internal class Ended(
@@ -90,6 +98,19 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         isQuestion = request.text("kind") == QUESTION,
         isElsewhere = request.optBoolean("userOnly"),
         since = request.text("createdAt")
+      )
+    }
+
+  /** The threads that work and do not wait for the user, the last one that changed first. */
+  fun working(): List<Working> = threads.values
+    .filter { isBusy(it) && need(it) == null && isListed(it) }
+    .sortedByDescending { it.text("updatedAt") }
+    .map { thread ->
+      Working(
+        environmentId,
+        thread.getString("id"),
+        drawn(thread.getString("title")),
+        projects[thread.text("projectId")]?.let(::drawn)
       )
     }
 

@@ -17,7 +17,11 @@ needs a speech model.
 **Approve** or **Decline**, or tap or say an answer to its question. A request that was answered
 elsewhere is not answered again. What is too long to read on a watch can only be declined there.
 
-Choose **Alert me** there, or start a thread from the watch, and it tells you when an agent needs you
+Below them are the threads that work. Open one to read what its agent said last, and **Reply** to
+say something to it: you see the words before they are sent. The notification that an agent is done
+opens the same.
+
+Choose **Alert me** there, start a thread or reply to one, and it tells you when an agent needs you
 or is done. A short request can be approved or declined from the notification; for a longer one it
 opens the whole text. A password, a link or a sign-in is for T3 Code itself, and the watch only says
 so. For all this it keeps a connection to each computer, which costs battery and ends by itself: once

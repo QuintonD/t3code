@@ -63,10 +63,13 @@ internal class Approval(
  * What [threadId] waits for. Approvals come first, as the list of threads names them, and of each
  * kind what this watch can take. Blocks its thread.
  */
-internal fun EnvironmentClient.asks(threadId: String): List<Ask> = try {
-  val thread = thread(threadId)
+internal fun EnvironmentClient.asks(threadId: String): List<Ask> = readable {
+  asksIn(threadId, thread(threadId))
+}
+
+private fun asksIn(threadId: String, thread: JSONObject): List<Ask> {
   val items = thread.getJSONArray("turnItems").objects()
-  thread.getJSONArray("runtimeRequests").objects()
+  return thread.getJSONArray("runtimeRequests").objects()
     .filter { it.text("status") == "pending" && it.text("kind") !in OTHER_KINDS }
     // Without its agent process a request can no longer be answered.
     .filter { it.getJSONObject("responseCapability").text("type") != "not_resumable" }
@@ -88,16 +91,31 @@ internal fun EnvironmentClient.asks(threadId: String): List<Ask> = try {
         else -> 3
       }
     }
-} catch (error: JSONException) {
-  throw IOException("The environment sent an unreadable request.", error)
 }
 
 /** The last that the agent said in the run [runId], if it said anything. Blocks its thread. */
-internal fun EnvironmentClient.lastWords(threadId: String, runId: String?): String? = try {
-  thread(threadId).getJSONArray("messages").objects()
-    .filter { it.text("role") == "assistant" && it.text("runId") == runId }
+internal fun EnvironmentClient.lastWords(threadId: String, runId: String?): String? = readable {
+  wordsIn(thread(threadId)) { it == runId }
+}
+
+private fun wordsIn(thread: JSONObject, isWanted: (runId: String?) -> Boolean) =
+  thread.getJSONArray("messages").objects()
+    .filter { it.text("role") == "assistant" && isWanted(it.text("runId")) }
     .maxByOrNull { it.getString("createdAt") }
     ?.text("text")
+
+/** A thread in short: what it waits for, what its agent said last, and how its last run went. */
+internal class Glance(val ask: Ask?, val words: String?, val status: String?)
+
+/** Blocks its thread. */
+internal fun EnvironmentClient.glance(threadId: String): Glance = readable {
+  val thread = thread(threadId)
+  val run = thread.getJSONArray("runs").objects().maxByOrNull { it.getInt("ordinal") }
+  Glance(asksIn(threadId, thread).firstOrNull(), wordsIn(thread) { true }, run?.text("status"))
+}
+
+private inline fun <T> readable(read: () -> T): T = try {
+  read()
 } catch (error: JSONException) {
   throw IOException("The environment sent an unreadable thread.", error)
 }

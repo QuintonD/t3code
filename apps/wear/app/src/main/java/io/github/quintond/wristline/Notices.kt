@@ -98,7 +98,8 @@ internal class Notices(private val context: Context) {
   /** [words] are the last of the agent, or what went wrong. */
   fun show(ended: Ended, words: String?) {
     val text = words?.let { drawn(summary(it)) }.orEmpty()
-    val notice = builder(Channel.ENDED, Intent(context, MainActivity::class.java))
+    val say = ThreadActivity.intent(context, ended, says = true)
+    val notice = builder(Channel.ENDED, ThreadActivity.intent(context, ended, says = false))
       .setContentTitle(ended.title)
       .say(
         when {
@@ -107,7 +108,13 @@ internal class Notices(private val context: Context) {
           else -> text
         }
       )
-      .setAutoCancel(true)
+      .addAction(
+        NotificationCompat.Action.Builder(0, context.getString(R.string.reply), activity(say))
+          .setAuthenticationRequired(true)
+          .build()
+      )
+      // Only here is the reason of a failure.
+      .setAutoCancel(!ended.hasFailed)
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
@@ -152,6 +159,9 @@ internal class Notices(private val context: Context) {
     if (requestId != null && shown(environmentId)[threadId] != requestId) return
     manager.cancel(tag(environmentId, threadId), WAITING)
   }
+
+  fun clearEnded(environmentId: String, threadId: String) =
+    manager.cancel(tag(environmentId, threadId), ENDED)
 
   /** The requests that are shown now, by thread. */
   fun shown(environmentId: String): Map<String, String> = active(WAITING)
@@ -244,17 +254,28 @@ internal class Notices(private val context: Context) {
 
 /** The first thing an agent says at the end is what it did. Its Markdown would show as signs. */
 internal fun summary(text: String): String {
-  val line = text.replace(Regex("(?s)```.*?(```|$)"), "").lineSequence()
-    .map { it.replace(Regex("""^[\s#>*+-]+|\*\*|`"""), "") }
-    .map { it.replace(Regex("""!?\[([^]]*)]\([^)]*\)"""), "$1").trim() }
-    .firstOrNull(String::isNotEmpty)
-    .orEmpty()
+  val line = plain(text).lineSequence().first()
   val end = Regex("""[.!?](?=\s+\p{Lu})""").find(line)?.range?.last
   return (if (end == null) line else line.take(end + 1)).shortened(SUMMARY_LENGTH)
 }
 
+/** Of headings, quotes and lists. The space tells them from a minus, an option or a number. */
+private val MARKS = Regex("""^\s*((#{1,6}|>|[*+-])\s+){1,9}""")
+private val BOLD = Regex("""(?<![\w*])\*\*(\S(?:.*?\S)??)\*\*(?![\w*])""")
+
+/** An agent can write anything, and these patterns take very long for some long lines. */
+private const val READ_LENGTH = 4000
+
+/** The words in Markdown, one paragraph or item to a line, without code. */
+internal fun plain(text: String) = text.take(READ_LENGTH)
+  .replace(Regex("(?s)```.*?(```|$)"), "").lineSequence()
+  .map { it.replace(MARKS, "").replace(BOLD, "$1").replace("`", "") }
+  .map { it.replace(Regex("""!?\[([^]]*)]\([^)]*\)"""), "$1").trim() }
+  .filter(String::isNotEmpty)
+  .joinToString("\n")
+
 /** Cut between words where it can be, and never through an emoji. */
-private fun String.shortened(length: Int): String {
+internal fun String.shortened(length: Int): String {
   if (this.length <= length) return this
   val cut = take(length - 1)
   val space = cut.lastIndexOf(' ').takeIf { it > length / 2 }

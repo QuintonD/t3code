@@ -78,6 +78,16 @@
   <string name="approve_change">Change files?</string>
   <string name="approve_tool">Use a tool?</string>
   <string name="approve_other">Allow this?</string>
+  <plurals name="need_you">
+    <item quantity="one">%1$d needs you</item>
+    <item quantity="other">%1$d need you</item>
+  </plurals>
+  <string name="working">Working</string>
+  <string name="sent">Sent</string>
+  <string name="no_words_yet">The agent has not said anything yet.</string>
+  <string name="only_code">Only code. Read it in T3 Code.</string>
+  <string name="reply_held">The agent needs an answer first. Your reply reaches it after that.</string>
+  <string name="thread_gone">That computer no longer has this thread.</string>
   <string name="needs_you">Needs you</string>
   <string name="has_question">Has a question</string>
   <string name="answered">Answered</string>

@@ -35,6 +35,8 @@
 
     <activity android:name=".SayActivity" />
 
+    <activity android:name=".ThreadActivity" />
+
     <activity
         android:name=".SendActivity"
         android:launchMode="singleTop" />

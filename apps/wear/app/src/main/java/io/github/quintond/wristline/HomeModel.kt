@@ -24,6 +24,8 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
     get() = paired.flatMap { answers[it.environmentId]?.waiting.orEmpty() }
       .sortedBy(Waiting::isElsewhere)
 
+  val working get() = paired.flatMap { answers[it.environmentId]?.working.orEmpty() }
+
   /** Whether an agent may need the user soon. */
   val isActive get() = answers.values.any { it.isActive }
 
@@ -54,6 +56,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   /** Without [waiting] the environment did not answer, or refused for the reason in [problem]. */
   private class Reply(shell: Shell?, @StringRes val problem: Int? = null) {
     val waiting = shell?.waiting()
+    val working = shell?.working()
     val isActive = waiting.orEmpty().any { !it.isStale() } || !shell?.busy().isNullOrEmpty()
   }
 }

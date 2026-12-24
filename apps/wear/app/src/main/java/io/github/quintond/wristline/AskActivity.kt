@@ -42,7 +42,7 @@ class AskActivity : ComponentActivity() {
   private val say = registerForActivityResult(StartActivityForResult()) { result ->
     result.data?.run {
       val recording = File(getStringExtra(SayActivity.RECORDING)!!)
-      model.hear(getStringExtra(SayActivity.ASKED)!!, recording)
+      model.hearing.hear(getStringExtra(SayActivity.ASKED)!!, recording)
     }
   }
 

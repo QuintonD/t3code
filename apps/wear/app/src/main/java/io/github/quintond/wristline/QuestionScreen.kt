@@ -44,9 +44,12 @@ internal fun QuestionScreen(
     if (isLast) model.send(Answer(questions, open.given))
   }
   val asked = "${questions.requestId} ${question.id}"
-  val spoken = model.spoken?.takeIf { it.asked == asked }
+  val spoken = model.hearing.spoken?.takeIf { it.asked == asked }
   if (spoken != null) {
-    SpokenAnswer(model, question, spoken, isLast, onNext)
+    val send = if (isLast) R.string.send else R.string.next
+    SpokenWords(model.hearing, spoken, question.text, send) { words, recording ->
+      onNext(Given(words, recording))
+    }
     return
   }
   key(question) {
@@ -74,42 +77,6 @@ internal fun QuestionScreen(
           Centred(R.string.skip)
         }
       }
-    }
-  }
-}
-
-/** The words are shown before they are sent, because they may have been misheard. */
-@Composable
-private fun SpokenAnswer(
-  model: AskModel,
-  question: Question,
-  spoken: Spoken,
-  isLast: Boolean,
-  onNext: (Given) -> Unit
-) {
-  BackHandler(onBack = model::forgetWords)
-  if (spoken.problem == null && spoken.words == null) KeepAwake()
-  ScrollingColumn {
-    if (spoken.problem != null) {
-      Announced(stringResource(spoken.problem))
-      Button(onClick = { model.hear(spoken.asked, spoken.recording) }) {
-        Text(stringResource(R.string.try_again))
-      }
-    } else if (spoken.words != null) {
-      Detail(question.text)
-      Announced(spoken.words)
-      Button(
-        onClick = {
-          model.forgetWords()
-          onNext(Given(spoken.words, spoken.recording))
-        },
-        modifier = Modifier.fillMaxWidth()
-      ) { Centred(if (isLast) R.string.send else R.string.next) }
-    } else {
-      Announced(stringResource(R.string.send_transcribing))
-    }
-    FilledTonalButton(onClick = model::forgetWords, modifier = Modifier.fillMaxWidth()) {
-      Centred(R.string.cancel)
     }
   }
 }

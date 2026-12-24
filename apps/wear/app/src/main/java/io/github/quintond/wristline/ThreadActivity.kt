@@ -1,0 +1,200 @@
+package io.github.quintond.wristline
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import java.io.File
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+
+/** About a minute of reading. The rest is for a bigger screen. */
+private const val SHOWN_LENGTH = 700
+
+/** Shows what an agent said last, and takes a spoken reply. */
+class ThreadActivity : ComponentActivity() {
+  private val model by viewModels<ThreadModel> {
+    val environmentId = intent.getStringExtra(ENVIRONMENT)!!
+    val threadId = intent.getStringExtra(THREAD)!!
+    viewModelFactory { initializer { ThreadModel(application, environmentId, threadId) } }
+  }
+
+  private val say = registerForActivityResult(StartActivityForResult()) { result ->
+    result.data?.run {
+      model.hearing.hear(
+        getStringExtra(SayActivity.ASKED)!!,
+        File(getStringExtra(SayActivity.RECORDING)!!)
+      )
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val title = intent.getStringExtra(TITLE)!!
+    setContent {
+      WristlineTheme {
+        ThreadScreen(
+          model,
+          title,
+          onAsk = { startActivity(AskActivity.intent(this, waitingFor(it), it.requestId)) },
+          onSay = ::listen,
+          onDone = ::finish
+        )
+      }
+    }
+    if (savedInstanceState == null && wasAskedToListen()) listen()
+    // Made here, because snapshotFlow may only read and making it writes.
+    val model = model
+    lifecycleScope.launch { snapshotFlow { model.state }.drop(1).collect { closeIfSent() } }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    model.load()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    closeIfSent()
+  }
+
+  /** Left open, it would still say "Sent" when the user comes back for the answer. */
+  private fun closeIfSent() {
+    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (model.state == ThreadState.Sent && isLeft && !isChangingConfigurations) finish()
+  }
+
+  private fun waitingFor(ask: Ask) = Waiting(
+    intent.getStringExtra(ENVIRONMENT)!!,
+    ask.threadId,
+    ask.requestId,
+    intent.getStringExtra(TITLE)!!,
+    project = null,
+    isQuestion = ask is Questions,
+    isElsewhere = false,
+    since = null
+  )
+
+  private fun listen() = say.launch(SayActivity.intent(this, REPLY))
+
+  /** The microphone must not start behind a lock, or when this is found among the recent screens. */
+  private fun wasAskedToListen() = intent.getBooleanExtra(SAYS, false) &&
+    intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
+    !getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+  internal companion object {
+    private const val ENVIRONMENT = "environment"
+    private const val THREAD = "thread"
+    private const val TITLE = "title"
+    private const val SAYS = "says"
+    private const val REPLY = "reply"
+
+    fun intent(context: Context, working: Working): Intent =
+      intent(context, working.environmentId, working.threadId, working.title)
+
+    /** It opens already listening if the user [says] something at once. */
+    fun intent(context: Context, ended: Ended, says: Boolean): Intent =
+      intent(context, ended.environmentId, ended.threadId, ended.title)
+        .putExtra(SAYS, says)
+        // Android ignores extras when it compares intents. For one that it has seen it would only
+        // bring the app forward, with whatever thread was open last.
+        .setIdentifier("${ended.environmentId}/${ended.threadId}/${ended.runId}/$says")
+
+    private fun intent(context: Context, environmentId: String, threadId: String, title: String) =
+      Intent(context, ThreadActivity::class.java)
+        .putExtra(ENVIRONMENT, environmentId)
+        .putExtra(THREAD, threadId)
+        .putExtra(TITLE, title)
+  }
+}
+
+@Composable
+private fun ThreadScreen(
+  model: ThreadModel,
+  title: String,
+  onAsk: (Ask) -> Unit,
+  onSay: () -> Unit,
+  onDone: () -> Unit
+) {
+  val spoken = model.hearing.spoken
+  if (spoken != null) {
+    SpokenWords(model.hearing, spoken, title, R.string.send, model::send)
+    return
+  }
+  when (val state = model.state) {
+    ThreadState.Loading -> ScrollingColumn { Announced(stringResource(R.string.loading)) }
+    ThreadState.Sending -> {
+      KeepAwake()
+      ScrollingColumn { Announced(stringResource(R.string.sending)) }
+    }
+    is ThreadState.Failed -> Notice(state.problem, R.string.try_again, model::load)
+    is ThreadState.Held -> ScrollingColumn {
+      Announced(stringResource(R.string.reply_held))
+      OpenAsk(state.ask, onAsk)
+      FilledTonalButton(
+        onClick = { model.send(state.message) },
+        modifier = Modifier.fillMaxWidth()
+      ) { Centred(R.string.send) }
+    }
+    is ThreadState.Unsure -> Notice(state.problem, R.string.try_again) { model.send(state) }
+    ThreadState.Sent -> ScrollingColumn {
+      Announced(stringResource(R.string.sent))
+      Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+      FollowButton()
+    }
+    is ThreadState.Open -> OpenThread(title, state, onAsk, onSay)
+  }
+}
+
+@Composable
+private fun OpenThread(
+  title: String,
+  state: ThreadState.Open,
+  onAsk: (Ask) -> Unit,
+  onSay: () -> Unit
+) = ScrollingColumn {
+  val glance = state.glance
+  state.refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
+  Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+  when (glance.status) {
+    in BUSY -> Detail(stringResource(R.string.working))
+    "failed" -> Detail(stringResource(R.string.ended_failed, "").trim())
+  }
+  val words = drawn(plain(glance.words.orEmpty())).shortened(SHOWN_LENGTH)
+  val none = if (glance.words.isNullOrBlank()) R.string.no_words_yet else R.string.only_code
+  Text(
+    words.ifEmpty { stringResource(none) },
+    modifier = Modifier.fillMaxWidth(),
+    style = MaterialTheme.typography.bodyMedium
+  )
+  if (glance.ask != null) {
+    OpenAsk(glance.ask, onAsk)
+  } else {
+    Button(onClick = onSay, modifier = Modifier.fillMaxWidth()) { Centred(R.string.reply) }
+  }
+}
+
+@Composable
+private fun OpenAsk(ask: Ask, onAsk: (Ask) -> Unit) {
+  Button(onClick = { onAsk(ask) }, modifier = Modifier.fillMaxWidth()) {
+    Centred(if (ask is Questions) R.string.has_question else R.string.needs_approval)
+  }
+}
