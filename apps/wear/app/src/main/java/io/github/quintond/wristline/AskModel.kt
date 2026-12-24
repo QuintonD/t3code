@@ -29,8 +29,11 @@ internal sealed interface AskState {
 
   class Answered(@StringRes val done: Int) : AskState
 
-  /** Answered or ended. With [isRefusal] the user has just answered it, and that changed nothing. */
-  class Closed(val isRefusal: Boolean) : AskState {
+  /**
+   * Answered or ended, as [text] says. With [isRefusal] the user has just answered it, and nobody
+   * can say that this counted.
+   */
+  class Closed(@StringRes val text: Int, val isRefusal: Boolean) : AskState {
     /** The user has closed the screen that said so. */
     var isRead = false
   }
@@ -82,7 +85,7 @@ internal class AskModel(
 
   fun load() {
     val only = shownId.takeIf { unsent != null }
-    work(AskState.Loading, only) { read(only, isAnswer = false) }
+    work(AskState.Loading, only) { read(only) }
   }
 
   fun onScreen(isOnScreen: Boolean) {
@@ -99,7 +102,7 @@ internal class AskModel(
     val open = state as? AskState.Open ?: return
     val requestId = open.ask.requestId
     thread {
-      val next = read(requestId, isAnswer = false)
+      val next = read(requestId)
       main.post { if (state === open && next is AskState.Closed) settle(next, requestId) }
     }
   }
@@ -116,13 +119,13 @@ internal class AskModel(
     if (isOnScreen) {
       notices.clearTooLate(subject)
     } else {
-      notices.showTooLate(subject)
+      notices.showTooLate(subject, closed.text)
     }
   }
 
   /** Reads the request first. One that says something else by now is shown instead. */
   private fun answer(tapped: Tapped) = work(AskState.Sending, tapped.requestId) {
-    val now = read(tapped.requestId)
+    val now = read(tapped.requestId, given = Verdict(tapped.approves))
     val approval = (now as? AskState.Open)?.ask as? Approval
     val isSame = approval?.whole == tapped.text
     if (approval != null && isSame) deliver(Answer(approval, tapped.approves)) else now
@@ -159,38 +162,46 @@ internal class AskModel(
         val client = pairings.client(environmentId)
         answer.mark(isSent = true)
         answer.send(client)
-        answer.recordings.forEach {
-          it.delete()
-          ReplyTo.forget(it)
-        }
-        AskState.Answered(answer.done)
+        answer.forget()
+        AskState.Answered(answer.verdict.done)
       } catch (error: AnsweredException) {
         answer.mark(isSent = false)
-        read(answer.requestId, error.message)
+        val next = read(answer.requestId, error.message, answer.verdict)
+        if (next is AskState.Answered) answer.forget()
+        next
       }
     }
 
   /**
-   * After a refusal, only the request that was answered is of interest. With [isAnswer] the user
-   * answered it just now.
+   * After a refusal, only the request that was answered is of interest. The user has just [given]
+   * something to it. It can be closed because of that: the confirmation of the first try can have
+   * been lost, or a second tap can overtake it.
    */
   private fun read(
     requestId: String?,
     refusal: String? = null,
-    isAnswer: Boolean = true
+    given: Verdict? = null
   ): AskState =
     attempt({ AskState.Failed(it ?: R.string.send_unreachable) }) {
-      val open = try {
-        pairings.client(environmentId).asks(threadId)
+      val requests = try {
+        pairings.client(environmentId).requests(threadId)
       } catch (_: ThreadGoneException) {
-        emptyList()
+        null
       }
+      val open = requests?.open.orEmpty()
       val ask = if (requestId == null) {
         open.find { it.requestId == shownId } ?: open.firstOrNull()
       } else {
         open.find { it.requestId == requestId }
       }
-      ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed(isRefusal = isAnswer)
+      val known = requestId?.let { requests?.verdictOf(it) }
+      when {
+        ask != null -> AskState.Open(ask, refusal)
+        given == null || known == null ->
+          AskState.Closed(R.string.approval_closed, isRefusal = given != null)
+        known == given -> AskState.Answered(known.done)
+        else -> AskState.Closed(known.instead, isRefusal = true)
+      }
     }
 
   /**

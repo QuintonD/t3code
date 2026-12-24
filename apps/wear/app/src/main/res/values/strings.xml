@@ -122,7 +122,8 @@
   <string name="approval_unreadable">This watch cannot show all of it. Open the thread in T3 Code to approve.</string>
   <string name="approval_elsewhere">Open the thread in T3 Code to answer.</string>
   <string name="approval_closed">No longer open. It was answered or closed.</string>
-  <string name="approval_too_late">This changed nothing. The request was already answered or closed.</string>
-  <string name="answer_too_late">An answer came too late. The request was already answered or closed.</string>
+  <string name="approved_before">Already approved. Declining came too late.</string>
+  <string name="declined_before">Already declined. Approving came too late.</string>
+  <string name="answered_before">Already answered. This answer came too late.</string>
   <string name="approval_unconfirmed">No answer. Yours may have arrived.</string>
 </resources>

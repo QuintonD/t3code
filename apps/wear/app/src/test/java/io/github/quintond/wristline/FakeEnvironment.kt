@@ -38,6 +38,15 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
 
   @Volatile var isPending = true
 
+  /** Asks the same again. */
+  fun reopen() {
+    isPending = true
+    taken = null
+  }
+
+  /** The command that answered the request. */
+  @Volatile private var taken: JSONObject? = null
+
   /** What it asks in place of the approval. */
   @Volatile var question: String? = null
 
@@ -73,6 +82,8 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
       .put("kind", if (question == null) "command" else "user_input")
       .put("status", if (isPending) "pending" else "resolved")
       .put("responseCapability", JSONObject().put("type", "live"))
+      .put("decision", taken?.opt("decision"))
+      .put("answers", taken?.opt("answers"))
     val item = JSONObject()
       .put("type", if (question == null) "approval_request" else "user_input_request")
       .put("requestId", REQUEST)
@@ -96,6 +107,7 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
           val command = ask.getJSONObject("payload")
           val isRepeated = commands.any { "$it" == "$command" }
           commands += command
+          if (isPending) taken = command
           if (isPending || isRepeated) DONE.also { isPending = false } else REFUSED
         }
         else -> error("This stands in for less than was asked: $text")

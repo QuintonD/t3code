@@ -210,10 +210,7 @@ private fun AskScreen(
       Notice(state.problem, R.string.try_again) { model.send(state.answer) }
     is AskState.Answered ->
       Notice(state.done, R.string.done, onDone)
-    is AskState.Closed -> {
-      val text = if (state.isRefusal) R.string.approval_too_late else R.string.approval_closed
-      Notice(text, R.string.done, onDone)
-    }
+    is AskState.Closed -> Notice(state.text, R.string.done, onDone)
   }
 }
 

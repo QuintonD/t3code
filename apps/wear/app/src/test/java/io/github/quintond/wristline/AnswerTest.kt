@@ -73,6 +73,46 @@ class AnswerTest {
     assertTrue((model.state as AskState.Closed).isRefusal)
   }
 
+  /** The alert stays when the first tap is not confirmed, and the user taps again. */
+  @Test fun aSecondTapSaysWhatTheFirstOneDid() {
+    for (approves in listOf(true, false)) {
+      environment.reopen()
+      environment.losesAnswers = true
+      val first = asking(Tapped(REQUEST, PROMPT, approves))
+      await { first.state is AskState.Unsure }
+      environment.losesAnswers = false
+
+      val same = asking(Tapped(REQUEST, PROMPT, approves))
+      await { same.state is AskState.Answered }
+      val done = if (approves) R.string.approved else R.string.declined
+      assertEquals(done, (same.state as AskState.Answered).done)
+
+      val other = asking(Tapped(REQUEST, PROMPT, !approves))
+      await { other.state is AskState.Closed }
+      val instead = if (approves) R.string.approved_before else R.string.declined_before
+      assertEquals(instead, (other.state as AskState.Closed).text)
+    }
+    assertEquals(2, environment.commands.size)
+  }
+
+  /** On two screens, neither of which knows of the other. */
+  @Test fun aSecondAnswerSaysWhetherItIsTheOneThatCounted() {
+    environment.question = """{"id": "name", "question": "Which name?", "options": []}"""
+    val screens = List(3) { AskModel(app, subject) }
+    await { screens.all { it.state is AskState.Open } }
+    val (first, same, other) = screens
+    environment.losesAnswers = true
+    first.answer("Red")
+    await { first.state is AskState.Unsure }
+    environment.losesAnswers = false
+
+    same.answer("Red")
+    await { same.state is AskState.Answered }
+    other.answer("Blue")
+    await { other.state is AskState.Closed }
+    assertEquals(R.string.answered_before, (other.state as AskState.Closed).text)
+  }
+
   @Test fun aTapOnANotificationCountsForWhatItShowed() {
     val model = asking(Tapped(REQUEST, PROMPT, approves = true))
     await { model.state is AskState.Answered }
@@ -156,7 +196,7 @@ class AnswerTest {
     val notices = app.getSystemService(NotificationManager::class.java).activeNotifications
     val extras = notices.single().notification.extras
     assertEquals("Migrate", extras.getString(Notification.EXTRA_TITLE))
-    assertEquals(app.getString(R.string.answer_too_late), extras.getString(Notification.EXTRA_TEXT))
+    assertEquals(app.getString(R.string.approval_closed), extras.getString(Notification.EXTRA_TEXT))
   }
 
   @Test fun aRecordingStaysUntilItsThreadIsConfirmed() {
@@ -241,6 +281,9 @@ class AnswerTest {
 
   private fun modelOf(screen: ActivityController<AskActivity>) =
     ViewModelProvider(screen.get())[AskModel::class.java]
+
+  private fun AskModel.answer(text: String) =
+    send(Answer((state as AskState.Open).ask as Questions, listOf(Given(text))))
 
   private fun AskModel.shown() = (state as AskState.Open).ask as Approval
 

@@ -60,12 +60,64 @@ internal class Approval(
 }
 
 /**
- * What [threadId] waits for. Approvals come first, as the list of threads names them, and of each
- * kind what this watch can take. Blocks its thread.
+ * What was answered to a request: whether it [approves], or the [answers] to questions as JSON. The
+ * environment keeps it with the request.
  */
-internal fun EnvironmentClient.asks(threadId: String): List<Ask> = readable {
-  asksIn(threadId, thread(threadId))
+internal data class Verdict(val approves: Boolean?, val answers: Map<String, String>? = null) {
+  @get:StringRes
+  val done
+    get() = when (approves) {
+      true -> R.string.approved
+      false -> R.string.declined
+      null -> R.string.answered
+    }
+
+  /** What to say to someone who has just answered something else. */
+  @get:StringRes
+  val instead
+    get() = when (approves) {
+      true -> R.string.approved_before
+      false -> R.string.declined_before
+      null -> R.string.answered_before
+    }
+
+  companion object {
+    /** Of a request, or of the command that answers one. */
+    fun of(saved: JSONObject): Verdict? = when (saved.text("decision")) {
+      "accept", "acceptForSession", "acceptAlways" -> Verdict(approves = true)
+      "decline", "cancel" -> Verdict(approves = false)
+      else -> saved.optJSONObject("answers")?.let { answers ->
+        Verdict(approves = null, answers.keys().asSequence().associateWith { "${answers.get(it)}" })
+      }
+    }
+  }
 }
+
+/** The requests of a [thread]. */
+internal class Requests(threadId: String, private val thread: JSONObject) {
+  /**
+   * What it waits for. Approvals come first, as the list of threads names them, and of each kind
+   * what this watch can take.
+   */
+  val open = asksIn(threadId, thread)
+
+  /** Nothing if [requestId] was closed without an answer, or is not known any more. */
+  fun verdictOf(requestId: String): Verdict? {
+    val request = thread.getJSONArray("runtimeRequests").objects()
+      .find { it.getString("id") == requestId } ?: return null
+    // A question that somebody dismissed holds a decision too: "cancel".
+    val isDismissed = request.text("kind") == QUESTION && request.isNull("answers")
+    return if (isDismissed) null else Verdict.of(request)
+  }
+}
+
+/** Blocks its thread. */
+internal fun EnvironmentClient.requests(threadId: String) = readable {
+  Requests(threadId, thread(threadId))
+}
+
+/** Blocks its thread. */
+internal fun EnvironmentClient.asks(threadId: String): List<Ask> = requests(threadId).open
 
 private fun asksIn(threadId: String, thread: JSONObject): List<Ask> {
   val items = thread.getJSONArray("turnItems").objects()
@@ -141,22 +193,19 @@ internal class Given(val value: Any, val recording: File? = null)
 
 /**
  * An answer to one request. The environment applies it once however often it is sent, and refuses
- * it when the request was closed in the meantime. [done] is what to say once it arrived.
+ * it when the request was closed in the meantime.
  */
 internal class Answer private constructor(
-  @StringRes val done: Int,
   private val command: JSONObject,
   /** They hold what was spoken for it, and can go once it arrived. */
   val recordings: List<File>
 ) {
   private constructor(
     ask: Ask,
-    @StringRes done: Int,
     field: String,
     value: Any,
     recordings: List<File> = emptyList()
   ) : this(
-    done,
     JSONObject()
       .put("type", "runtime-request.respond")
       .put("commandId", newId())
@@ -168,11 +217,10 @@ internal class Answer private constructor(
   )
 
   /** The answers that were [sent] before, with one [recording] that was spoken for them. */
-  constructor(sent: JSONObject, recording: File) : this(R.string.answered, sent, listOf(recording))
+  constructor(sent: JSONObject, recording: File) : this(sent, listOf(recording))
 
   constructor(approval: Approval, approves: Boolean) : this(
     approval,
-    if (approves) R.string.approved else R.string.declined,
     "decision",
     if (approves) "accept" else "decline"
   )
@@ -180,7 +228,6 @@ internal class Answer private constructor(
   /** [given] has an answer for each of the [questions], or nothing for one that was skipped. */
   constructor(questions: Questions, given: List<Given?>) : this(
     questions,
-    R.string.answered,
     "answers",
     JSONObject().apply {
       for ((question, answer) in questions.list.zip(given)) put(question.id, answer?.value)
@@ -189,10 +236,17 @@ internal class Answer private constructor(
   )
 
   val requestId: String = command.getString("requestId")
+  val verdict = Verdict.of(command)!!
 
   /** Notes beside its recordings whether it may have arrived, for home. */
   fun mark(isSent: Boolean) = recordings.forEach {
     ReplyTo.of(it)?.with(command.takeIf { isSent })?.save(it)
+  }
+
+  /** Lets go of its recordings, once it counted. */
+  fun forget() = recordings.forEach {
+    it.delete()
+    ReplyTo.forget(it)
   }
 
   /** Blocks its thread. */

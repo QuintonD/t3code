@@ -120,12 +120,12 @@ internal class Notices(private val context: Context) {
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
-  /** The user has not seen yet that their answer to this thread changed nothing. */
-  fun showTooLate(subject: NamedThread) {
+  /** The user has not seen yet what became of a request that they answered too late. */
+  fun showTooLate(subject: NamedThread, @StringRes text: Int) {
     val notice = builder(Channel.ENDED, Intent(context, MainActivity::class.java))
       .setContentTitle(subject.title)
       .setSubText(placeOf(context, subject.environmentId, subject.project))
-      .say(context.getString(R.string.answer_too_late))
+      .say(context.getString(text))
       .setAutoCancel(true)
     manager.notify(tag(subject.environmentId, subject.threadId), TOO_LATE, notice.build())
   }
