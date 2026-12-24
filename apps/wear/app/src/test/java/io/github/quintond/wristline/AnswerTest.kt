@@ -2,6 +2,7 @@ package io.github.quintond.wristline
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import java.io.File
@@ -95,6 +96,13 @@ class AnswerTest {
   @Test fun aTapCountsOnlyOnce() {
     val again = approving().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
     val model = modelOf(screen(again).setup())
+    await { model.state is AskState.Open }
+
+    assertTrue(environment.commands.isEmpty())
+  }
+
+  @Test fun aTapDoesNotCountAgainWhenAndroidRebuildsTheScreen() {
+    val model = modelOf(screen(approving()).setup(Bundle()))
     await { model.state is AskState.Open }
 
     assertTrue(environment.commands.isEmpty())
