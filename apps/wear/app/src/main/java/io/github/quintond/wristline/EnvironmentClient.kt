@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.concurrent.fixedRateTimer
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -294,6 +295,8 @@ internal class EnvironmentClient(
       // The first question about speech after a start can take a computer over seven seconds.
       .readTimeout(REPLY_SECONDS, TimeUnit.SECONDS)
       .pingInterval(10, TimeUnit.SECONDS)
+      // OkHttp keeps an unused connection for five minutes, and pings on it all that time.
+      .connectionPool(ConnectionPool(5, 20, TimeUnit.SECONDS))
       .build()
 
     /**
