@@ -30,8 +30,11 @@ internal class Notices(private val context: Context) {
     channel(Channel.FOLLOWING, R.string.channel_following, NotificationManager.IMPORTANCE_LOW)
   }
 
-  /** Says what [waiting] needs. Without [ask] its details are unknown, and opening it loads them. */
-  fun show(waiting: Waiting, ask: Ask?) {
+  /**
+   * Says what [waiting] needs. Without [ask] its details are unknown, and opening it loads them.
+   * An [isUpdate] of what is shown makes no sound.
+   */
+  fun show(waiting: Waiting, ask: Ask?, isUpdate: Boolean = false) {
     val open = if (waiting.isElsewhere) {
       Intent(context, MainActivity::class.java)
     } else {
@@ -41,6 +44,7 @@ internal class Notices(private val context: Context) {
       .setContentTitle(context.getString(title(waiting, ask)))
       .setSubText(listOfNotNull(waiting.project, waiting.title).joinToString(": "))
       .addExtras(Bundle().apply { putString(REQUEST, waiting.requestId) })
+      .setOnlyAlertOnce(isUpdate)
     when (ask) {
       is Approval -> show(notice, open, waiting, ask)
       is Questions -> {
@@ -101,18 +105,32 @@ internal class Notices(private val context: Context) {
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
-  /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
-  fun showStopped(reason: String) = manager.notify(
-    reason,
+  /** Silence would read as "nothing needs you". Each [tag] shows, one for each computer. */
+  fun showStopped(reason: String, tag: String = reason) =
+    showSilence(R.string.follow_stopped, reason, tag)
+
+  /** The computer [name] does not answer, but this app still tries to reach it. */
+  fun showAway(name: String) = showSilence(
+    R.string.follow_away,
+    context.getString(R.string.follow_away_detail, name),
+    name
+  )
+
+  private fun showSilence(@StringRes title: Int, reason: String, tag: String) = manager.notify(
+    tag,
     STOPPED,
     builder(Channel.WAITING, Intent(context, MainActivity::class.java))
-      .setContentTitle(context.getString(R.string.follow_stopped))
+      .setContentTitle(context.getString(title))
       .say(reason)
+      .setOnlyAlertOnce(true)
       .setAutoCancel(true)
       .build()
   )
 
-  fun clearStopped() = active(STOPPED).forEach { manager.cancel(it.tag, it.id) }
+  /** Clears what was said of the computer [name], or of any without one. */
+  fun clearStopped(name: String? = null) = active(STOPPED)
+    .filter { name == null || it.tag == name }
+    .forEach { manager.cancel(it.tag, it.id) }
 
   /** For when nobody follows [environmentId], or any without one: an answer would not clear them. */
   fun clearWaiting(environmentId: String? = null) = active(WAITING)

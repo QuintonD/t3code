@@ -1,6 +1,9 @@
 package io.github.quintond.wristline
 
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import org.json.JSONObject
 
 /** Kinds that no T3 Code app shows as something to answer. */
@@ -10,6 +13,7 @@ private val BUSY = setOf("queued", "preparing", "starting", "running", "waiting"
 
 /** As often a server that was left running as something to wait for, unless the agent says so. */
 private val BACKGROUND = setOf("command", "monitor")
+private val STALE = Duration.ofHours(1)
 
 /**
  * A thread that waits until the user approves something, answers a question or, if [isElsewhere],
@@ -22,8 +26,16 @@ internal data class Waiting(
   val title: String,
   val project: String?,
   val isQuestion: Boolean,
-  val isElsewhere: Boolean
-)
+  val isElsewhere: Boolean,
+  private val since: String?
+) {
+  /** Nobody may ever answer a link or a sign-in, and T3 Code keeps those for good. */
+  fun isStale() = isElsewhere && try {
+    Instant.parse(since.orEmpty()) < Instant.now() - STALE
+  } catch (_: DateTimeParseException) {
+    false
+  }
+}
 
 /** A thread whose agent stopped by itself, after the run [runId]. */
 internal class Ended(
@@ -76,7 +88,8 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         drawn(thread.getString("title")),
         projects[thread.text("projectId")]?.let(::drawn),
         isQuestion = request.text("kind") == QUESTION,
-        isElsewhere = request.optBoolean("userOnly")
+        isElsewhere = request.optBoolean("userOnly"),
+        since = request.text("createdAt")
       )
     }
 

@@ -2,8 +2,10 @@ package io.github.quintond.wristline
 
 import android.app.AlarmManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.Looper
@@ -15,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -29,6 +30,9 @@ private val SILENCE = 50.seconds.inWholeMilliseconds
 /** An agent takes a moment to start, and to go on after an answer. */
 private val IDLE = 1.minutes.inWholeMilliseconds
 private val UNREACHABLE = 30.minutes.inWholeMilliseconds
+
+/** Between two tries to reach a computer that is most likely switched off. */
+private val AWAY_PAUSE = 5.minutes.inWholeMilliseconds
 
 /** Less than the 6 hours after which Android 15 ends the app. */
 private val LIMIT = 5.hours.inWholeMilliseconds
@@ -48,11 +52,26 @@ class FollowService : Service() {
   private var said: String? = null
   private val checks = AlarmManager.OnAlarmListener { check() }
 
+  /** Nothing can be read while the watch is locked, because the key of the sign-in is too. */
+  private val unlocks = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      if (!isRunning) return
+      links.values.forEach(Link::connect)
+      check()
+    }
+  }
+
   override fun onBind(intent: Intent?) = null
 
   override fun onCreate() {
     super.onCreate()
     notices = Notices(this)
+    ContextCompat.registerReceiver(
+      this,
+      unlocks,
+      IntentFilter(Intent.ACTION_USER_PRESENT),
+      ContextCompat.RECEIVER_NOT_EXPORTED
+    )
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,8 +99,8 @@ class FollowService : Service() {
     for (pairing in Pairings(this).all()) {
       val link = links.getOrPut(pairing.environmentId) { Link(pairing) }
       link.liveAt = elapsedRealtime()
-      if (threadId != null && link.environmentId == environmentId) link.started += threadId
       link.connect()
+      if (threadId != null && link.environmentId == environmentId) link.expect(threadId)
     }
     check()
   }
@@ -89,6 +108,7 @@ class FollowService : Service() {
   override fun onTimeout(startId: Int, fgsType: Int) = stop(R.string.follow_limit)
 
   override fun onDestroy() {
+    unregisterReceiver(unlocks)
     getSystemService(AlarmManager::class.java).cancel(checks)
     links.values.forEach(Link::close)
     links.clear()
@@ -103,9 +123,9 @@ class FollowService : Service() {
    */
   private fun check() {
     val now = elapsedRealtime()
-    for (link in links.values.toList()) link.check(now)
+    for (link in links.values) link.check(now)
     when {
-      links.values.all { it.isIdle(now) } -> stopSelf()
+      endsIdle(now) -> Unit
       now - startedAt > LIMIT -> stop(R.string.follow_limit)
       else -> {
         val lost = links.values.filter(Link::isLost)
@@ -118,6 +138,16 @@ class FollowService : Service() {
           .setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, now + CHECK, null, checks, main)
       }
     }
+  }
+
+  /** Ends this once no computer needs it, and names those whose agents may still be at work. */
+  private fun endsIdle(now: Long): Boolean {
+    if (!links.values.all { it.isIdle(now) }) return false
+    for (link in links.values.filter(Link::isMissed)) {
+      notices.showStopped(getString(R.string.not_checked, link.name), link.name)
+    }
+    stopSelf()
+    return true
   }
 
   private fun say(text: String) {
@@ -153,9 +183,6 @@ class FollowService : Service() {
     val environmentId = pairing.environmentId
     val name = pairing.address.shown()
 
-    /** Threads that the user started here, until their agent was seen at work or done. */
-    val started: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
     /** When something was last known to need this connection. */
     @Volatile var liveAt = 0L
 
@@ -169,12 +196,33 @@ class FollowService : Service() {
 
     @Volatile private var isClosed = false
     private val shown = HashMap(notices.shown(environmentId))
+
+    /** The alerts that lack what is asked, because it could not be read, by thread. */
+    private val unread = HashMap<String, Waiting>()
+
+    /** Threads that the user started here, until their agent was seen at work or done. */
+    private val started = HashSet<String>()
+
+    /** Threads whose end was told. */
+    private val told = HashSet<String>()
+
+    /** What was long there at the first look: no news, and no reason to stay connected. */
+    private var stale = emptySet<String>()
+    private var heard: Shell? = null
     private var busy = emptySet<String>()
     private var isConnecting = false
+    private var isCompleting = false
+    private var triedAt = 0L
+
+    /** It has not answered for so long that it alone is no reason to go on. */
+    @Volatile private var isAway = false
 
     @Volatile private var upAt = 0L
 
-    fun isIdle(now: Long) = !isLive && now - liveAt > IDLE
+    fun isIdle(now: Long) = (!isLive || isAway) && now - liveAt > IDLE
+
+    /** An agent there may need the user or end without anyone here hearing of it. */
+    val isMissed get() = isAway && isLive
 
     /** A single lost connection is normal, and is back before it matters. */
     val isLost get() = !isUp && elapsedRealtime() - heardAt > SILENCE
@@ -182,6 +230,7 @@ class FollowService : Service() {
     fun connect() {
       if (isConnecting) return
       isConnecting = true
+      triedAt = elapsedRealtime()
       thread {
         val problem = attempt({ it }) { follow() }
         main.post { onEnd(problem) }
@@ -195,8 +244,9 @@ class FollowService : Service() {
       val shell = awake { next.shell().also(::receive) }
       upAt = elapsedRealtime()
       isUp = true
+      main.post(::complete)
       next.follow(shell.sequence, onSign = { heardAt = elapsedRealtime() }) {
-        shell.apply(it)
+        synchronized(this) { shell.apply(it) }
         receive(shell)
       }
     }
@@ -215,17 +265,52 @@ class FollowService : Service() {
         }
         // Any other waits for the next check, or a computer that hangs up would be asked for ever.
         wasSteady -> connect()
+        !isAway && elapsedRealtime() - heardAt > UNREACHABLE -> {
+          isAway = true
+          if (!endsIdle(elapsedRealtime()) && isLive) notices.showAway(name)
+        }
       }
     }
 
     fun check(now: Long) {
       when {
-        now - heardAt > UNREACHABLE -> {
-          end()
-          notices.showStopped(getString(R.string.not_checked, name))
-        }
-        !isUp -> connect()
+        !isUp -> if (!isAway || now - triedAt > AWAY_PAUSE) connect()
         now - heardAt > SILENCE -> client?.close()
+        else -> complete()
+      }
+    }
+
+    /** The agent of [threadId] may have ended before this service was told of it. */
+    fun expect(threadId: String) {
+      thread {
+        synchronized(this) {
+          if (!isClosed && threadId !in told) {
+            started += threadId
+            heard?.let(::look)
+          }
+        }
+      }
+    }
+
+    /** Adds to the alerts what could not be read before. */
+    private fun complete() {
+      if (isCompleting) return
+      isCompleting = true
+      thread {
+        for (waiting in synchronized(this) { unread.values.toList() }) {
+          awake { read(waiting)?.let { fill(waiting, it.ask) } }
+        }
+        main.post { isCompleting = false }
+      }
+    }
+
+    @Synchronized
+    private fun fill(waiting: Waiting, ask: Ask?) {
+      if (!unread.remove(waiting.threadId, waiting)) return
+      synchronized(notices) {
+        // The user may have dismissed it.
+        val isShown = notices.shown(environmentId)[waiting.threadId] == waiting.requestId
+        if (isShown && !isClosed) notices.show(waiting, ask, isUpdate = true)
       }
     }
 
@@ -246,34 +331,52 @@ class FollowService : Service() {
     private fun receive(shell: Shell) {
       if (isClosed) return
       heardAt = elapsedRealtime()
-      val waiting = shell.waiting()
+      if (isAway) {
+        isAway = false
+        notices.clearStopped(name)
+      }
+      if (heard == null) {
+        stale = shell.waiting().filter { it.isStale() && shown[it.threadId] != it.requestId }
+          .map(Waiting::requestId).toSet()
+      }
+      heard = shell
+      look(shell)
+    }
+
+    private fun look(shell: Shell) {
+      val waiting = shell.waiting().filter { it.requestId !in stale }
       val works = shell.busy()
       val wasLive = isLive
       isLive = works.isNotEmpty() || waiting.isNotEmpty()
-      if (wasLive || isLive) liveAt = heardAt
+      if (wasLive || isLive) liveAt = elapsedRealtime()
       for (gone in shown.keys - waiting.map(Waiting::threadId).toSet()) {
         shown.remove(gone)
+        unread.remove(gone)
         notices.clear(environmentId, gone)
       }
       for (next in waiting.filter { shown[it.threadId] != it.requestId }) {
         if (isClosed) return
         shown[next.threadId] = next.requestId
+        unread.remove(next.threadId)
         awake {
-          val ask = if (next.isElsewhere) null else askOf(next)
+          val read = if (next.isElsewhere) Read(null) else read(next)
+          if (read == null) unread[next.threadId] = next
           // Nothing would clear it after the end.
-          synchronized(notices) { if (!isClosed) notices.show(next, ask) }
+          synchronized(notices) { if (!isClosed) notices.show(next, read?.ask) }
         }
       }
       for (ended in shell.ended(busy + started)) {
         started -= ended.threadId
+        told += ended.threadId
         awake { notices.show(ended, wordsOf(ended)) }
       }
       started -= works
       busy = works
     }
 
-    private fun askOf(waiting: Waiting) = ask { client ->
-      client.asks(waiting.threadId).find { it.requestId == waiting.requestId }
+    /** Returns nothing if the environment could not be asked. */
+    private fun read(waiting: Waiting) = ask { client ->
+      Read(client.asks(waiting.threadId).find { it.requestId == waiting.requestId })
     }
 
     private fun wordsOf(ended: Ended) = if (ended.hasFailed) {
@@ -286,6 +389,9 @@ class FollowService : Service() {
     private fun <T> ask(question: (EnvironmentClient) -> T?): T? =
       attempt({ null }) { question(Pairings(this@FollowService).client(environmentId)) }
   }
+
+  /** What the environment said of a request. Without [ask] this watch cannot show it. */
+  private class Read(val ask: Ask?)
 
   companion object {
     internal const val STOP = "stop"

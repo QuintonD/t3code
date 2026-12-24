@@ -98,6 +98,8 @@
   <string name="stop_following">Stop alerts</string>
   <string name="follow_denied">Allow notifications for Wristline in the settings of this watch.</string>
   <string name="follow_stopped">Alerts stopped</string>
+  <string name="follow_away">A computer does not answer</string>
+  <string name="follow_away_detail">%1$s. You hear of its agents once it answers again.</string>
   <string name="follow_limit">Five hours are over. Choose Alert me in Wristline to go on.</string>
   <string name="follow_ended">Android ended them. Choose Alert me in Wristline to go on.</string>
   <string name="ended_done">Done</string>
