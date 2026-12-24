@@ -162,7 +162,8 @@ internal class AskModel(
     }
     work(AskState.Sending, answer.requestId, claimed) {
       when {
-        !recordings.all(File::exists) -> AskState.Failed(R.string.send_gone)
+        !recordings.all(File::exists) ->
+          AskState.Failed(R.string.send_gone, answer.requestId, answer.verdict)
         // Then the request is closed, and the note about the reply must stay.
         recordings.any(::isReply) -> read(answer.requestId, given = answer.verdict)
         else -> deliver(answer)
