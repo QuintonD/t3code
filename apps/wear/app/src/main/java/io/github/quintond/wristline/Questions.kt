@@ -50,4 +50,12 @@ internal class Questions(threadId: String, request: JSONObject, questions: List<
   Ask(threadId, request) {
   val list = questions.map(::Question)
   val canAnswer = list.isNotEmpty() && list.all(Question::canAnswer)
+
+  /** Names one question of all that were ever asked. */
+  fun keyOf(question: Question) = "$requestId ${question.id}"
+
+  companion object {
+    /** The request of a [key]. Its ID never holds a space. */
+    fun requestOf(key: String) = key.substringBefore(' ')
+  }
 }

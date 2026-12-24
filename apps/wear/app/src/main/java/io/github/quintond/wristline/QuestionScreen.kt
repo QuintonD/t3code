@@ -29,7 +29,7 @@ internal fun QuestionScreen(
 ) {
   val answers = open.given
   val question = questions.list.getOrNull(answers.size)
-  BackHandler(enabled = answers.isNotEmpty()) { open.given = answers.dropLast(1) }
+  BackHandler(enabled = answers.isNotEmpty()) { model.ask(open, answers.dropLast(1)) }
   if (question == null || !questions.canAnswer) {
     ScrollingColumn {
       Detail(about)
@@ -40,10 +40,10 @@ internal fun QuestionScreen(
   }
   val isLast = answers.size == questions.list.lastIndex
   val onNext = { answer: Given? ->
-    open.given = answers + answer
+    model.ask(open, answers + answer)
     if (isLast) model.send(Answer(questions, open.given))
   }
-  val asked = "${questions.requestId} ${question.id}"
+  val asked = questions.keyOf(question)
   val spoken = model.hearing.spoken?.takeIf { it.asked == asked }
   if (spoken != null) {
     val send = if (isLast) R.string.send else R.string.next

@@ -39,6 +39,7 @@
   <string name="pair_one_hour">That code signs in for one hour only. Make one under Sharing &amp; access in T3 Code.</string>
   <string name="pair_not_allowed">That code cannot start work. Make another under Sharing &amp; access in T3 Code.</string>
   <string name="send_reply">Send reply</string>
+  <string name="send_answer">Send answer</string>
   <string name="reply_unconfirmed">It may have arrived.</string>
   <string name="start_thread_instead">New thread instead</string>
   <string name="send_recording">Send recording</string>

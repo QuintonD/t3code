@@ -38,6 +38,9 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
 
   @Volatile var isPending = true
 
+  /** What it asks in place of the approval. */
+  @Volatile var question: String? = null
+
   /** It then does what it is asked, but the connection ends before it says so. */
   @Volatile var losesAnswers = false
 
@@ -67,13 +70,14 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
   private fun thread(): JSONObject {
     val request = JSONObject()
       .put("id", REQUEST)
-      .put("kind", "command")
+      .put("kind", if (question == null) "command" else "user_input")
       .put("status", if (isPending) "pending" else "resolved")
       .put("responseCapability", JSONObject().put("type", "live"))
     val item = JSONObject()
-      .put("type", "approval_request")
+      .put("type", if (question == null) "approval_request" else "user_input_request")
       .put("requestId", REQUEST)
       .put("prompt", prompt)
+      .put("questions", JSONArray().apply { question?.let { put(JSONObject(it)) } })
     return JSONObject()
       .put("runtimeRequests", JSONArray().put(request))
       .put("turnItems", JSONArray().put(item))

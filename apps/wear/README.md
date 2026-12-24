@@ -15,7 +15,9 @@ needs a speech model.
 
 **Wristline** lists the threads that wait for you. Open one to read what the agent asks, then
 **Approve** or **Decline**, or tap or say an answer to its question. A request that was answered
-elsewhere is not answered again. What is too long to read on a watch can only be declined there.
+elsewhere is not answered again. What is too long to read on a watch can only be declined there. A
+spoken answer that did not get that far waits in **Wristline** as **Send answer** and still goes to its
+question while that is open.
 
 Below them are the threads that work. Open one to read what its agent said last, and **Reply** to
 say something to it: you see the words before they are sent. A reply that did not get that far waits

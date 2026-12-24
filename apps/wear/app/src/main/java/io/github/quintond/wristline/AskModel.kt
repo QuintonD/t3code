@@ -33,19 +33,26 @@ internal sealed interface AskState {
   class Closed(val isRefusal: Boolean) : AskState
 }
 
+/**
+ * The [recording] of an answer to the question [asked] that did not get to its end. One that may
+ * have arrived is sent again at once if the user [asksToSend].
+ */
+internal class Unsent(val asked: String, val recording: File, val asksToSend: Boolean)
+
 /** A decision on a request that a notification showed with this [text], which was all of it. */
 internal class Tapped(val requestId: String, val text: String, val approves: Boolean)
 
 /**
  * Shows what one thread waits for, the request [shownId] before any other, and sends the answer,
- * never later than the user asked for.
+ * never later than the user asked for. With an [unsent] answer only its own request will do.
  */
 internal class AskModel(
   application: Application,
   private val environmentId: String,
   private val threadId: String,
   private val shownId: String? = null,
-  tapped: Tapped? = null
+  tapped: Tapped? = null,
+  private val unsent: Unsent? = null
 ) : AndroidViewModel(application) {
   var state by mutableStateOf<AskState>(AskState.Loading)
     private set
@@ -54,10 +61,21 @@ internal class AskModel(
   private val main = Handler(Looper.getMainLooper())
 
   init {
-    if (tapped == null) load() else answer(tapped)
+    val sent = unsent?.run { ReplyTo.of(recording)?.sent?.let { Answer(it, recording) } }
+    when {
+      tapped != null -> answer(tapped)
+      sent != null -> {
+        state = AskState.Unsure(sent, R.string.approval_unconfirmed)
+        if (unsent.asksToSend) send(sent)
+      }
+      else -> load()
+    }
   }
 
-  fun load() = work(AskState.Loading) { read() }
+  fun load() {
+    val only = shownId.takeIf { unsent != null }
+    work(AskState.Loading, only) { read(only) }
+  }
 
   /** Reads the request first. One that says something else by now is shown instead. */
   private fun answer(tapped: Tapped) = work(AskState.Sending, tapped.requestId) {
@@ -67,18 +85,44 @@ internal class AskModel(
     if (approval != null && isSame) deliver(Answer(approval, tapped.approves)) else now
   }
 
+  /** Goes to the question after those that were [given], with what was kept for it. */
+  fun ask(open: AskState.Open, given: List<Given?>) {
+    open.given = given
+    val questions = open.ask as? Questions ?: return
+    val next = questions.list.getOrNull(given.size)?.let(questions::keyOf)
+    // What was just said for it may have come first, on a screen that was rebuilt.
+    if (next == hearing.spoken?.asked) return
+    unsent?.run { if (asked == next && recording.exists()) hearing.hear(asked, recording) }
+  }
+
+  /** Another screen can be sending what was said for it. */
   fun send(answer: Answer) {
     if (state !is AskState.Open && state !is AskState.Unsure) return
-    work(AskState.Sending, answer.requestId) { deliver(answer) }
+    val recordings = answer.recordings
+    val claimed = recordings.takeWhile(SendModel::claim)
+    if (claimed.size < recordings.size) {
+      claimed.forEach(SendModel::release)
+      state = AskState.Unsure(answer, R.string.send_elsewhere)
+      return
+    }
+    work(AskState.Sending, answer.requestId, claimed) {
+      if (recordings.all(File::exists)) deliver(answer) else AskState.Failed(R.string.send_gone)
+    }
   }
 
   private fun deliver(answer: Answer): AskState =
     attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
       try {
-        answer.send(pairings.client(environmentId))
-        answer.recordings.forEach(File::delete)
+        val client = pairings.client(environmentId)
+        answer.mark(isSent = true)
+        answer.send(client)
+        answer.recordings.forEach {
+          it.delete()
+          ReplyTo.forget(it)
+        }
         AskState.Answered(answer.done)
       } catch (error: AnsweredException) {
+        answer.mark(isSent = false)
         read(answer.requestId, error.message)
       }
     }
@@ -99,17 +143,30 @@ internal class AskModel(
       ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed(isRefusal = requestId != null)
     }
 
-  /** [requestId] is the one it is about, or nothing if about whatever the thread waits for. */
-  private fun work(during: AskState, requestId: String? = null, action: () -> AskState) {
+  /**
+   * [requestId] is the one it is about, or nothing if about whatever the thread waits for. The
+   * [claimed] recordings are free again after it.
+   */
+  private fun work(
+    during: AskState,
+    requestId: String? = null,
+    claimed: List<File> = emptyList(),
+    action: () -> AskState
+  ) {
     state = during
     thread {
       val next = action()
-      main.post { settle(next, requestId) }
+      main.post {
+        claimed.forEach(SendModel::release)
+        settle(next, requestId)
+      }
     }
   }
 
   private fun settle(next: AskState, requestId: String?) {
     state = next
+    // What was kept would cover the refusal.
+    if (next is AskState.Open && next.refusal == null) ask(next, next.given)
     if (next !is AskState.Answered && next !is AskState.Closed) return
     Notices(getApplication()).clear(environmentId, threadId, requestId)
   }

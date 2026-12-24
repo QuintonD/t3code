@@ -88,7 +88,7 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
     for ((recording, replyTo) in model.unsent) {
       FilledTonalButton(onClick = { onOpen(SendActivity.intent(context, recording)) }) {
         Column {
-          Text(stringResource(replyTo?.let { R.string.send_reply } ?: R.string.send_recording))
+          Text(stringResource(replyTo?.label ?: R.string.send_recording))
           if (replyTo != null || model.unsent.size > 1) {
             Text(
               replyTo?.title ?: recordedAt(recording),

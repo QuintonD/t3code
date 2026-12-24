@@ -7,7 +7,7 @@ import java.io.IOException
 
 /**
  * Listens as [DictateActivity] does, for the screen that opened it. A recording that this screen
- * does not get stays on home, so nothing that was said is lost. There a reply knows its thread.
+ * does not get stays on home, so nothing that was said is lost. There it knows its thread.
  */
 class SayActivity : DictateActivity() {
   /** From the start, because this app can end at any moment after it. */
@@ -32,9 +32,9 @@ class SayActivity : DictateActivity() {
     private const val REPLY_TO = "replyTo"
 
     /** The result has the recording and [asked], because the screen that asked can be rebuilt. */
-    fun intent(context: Context, asked: String, replyTo: ReplyTo? = null): Intent =
+    fun intent(context: Context, asked: String, replyTo: ReplyTo): Intent =
       Intent(context, SayActivity::class.java)
         .putExtra(ASKED, asked)
-        .putExtra(REPLY_TO, replyTo?.toString())
+        .putExtra(REPLY_TO, "$replyTo")
   }
 }

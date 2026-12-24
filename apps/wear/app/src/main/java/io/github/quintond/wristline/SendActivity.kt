@@ -55,7 +55,13 @@ class SendActivity : ComponentActivity() {
           onDone = ::finish,
           onPair = { startActivity(Intent(this, PairActivity::class.java)) },
           onReply = {
-            startActivity(ThreadActivity.intent(this, it, model.recording))
+            startActivity(
+              if (it.asked == null) {
+                ThreadActivity.intent(this, it, model.recording)
+              } else {
+                AskActivity.intent(this, it, it.asked, model.recording)
+              }
+            )
             finish()
           }
         )
@@ -158,7 +164,7 @@ private fun Reply(model: SendModel, to: ReplyTo, onReply: () -> Unit) =
     Text(to.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     placeOf(LocalContext.current, to.environmentId, to.project)?.let { Detail(it) }
     if (to.sent != null) Announced(stringResource(R.string.reply_unconfirmed))
-    Button(onClick = onReply, modifier = Modifier.fillMaxWidth()) { Centred(R.string.send_reply) }
+    Button(onClick = onReply, modifier = Modifier.fillMaxWidth()) { Centred(to.label) }
     Detail(recordedAt(model.recording))
     FilledTonalButton(onClick = model::useForThread, modifier = Modifier.fillMaxWidth()) {
       Centred(R.string.start_thread_instead)

@@ -144,13 +144,32 @@ internal class Given(val value: Any, val recording: File? = null)
  * it when the request was closed in the meantime. [done] is what to say once it arrived.
  */
 internal class Answer private constructor(
-  ask: Ask,
   @StringRes val done: Int,
-  field: String,
-  value: Any,
+  private val command: JSONObject,
   /** They hold what was spoken for it, and can go once it arrived. */
-  val recordings: List<File> = emptyList()
+  val recordings: List<File>
 ) {
+  private constructor(
+    ask: Ask,
+    @StringRes done: Int,
+    field: String,
+    value: Any,
+    recordings: List<File> = emptyList()
+  ) : this(
+    done,
+    JSONObject()
+      .put("type", "runtime-request.respond")
+      .put("commandId", newId())
+      .put("threadId", ask.threadId)
+      .put("requestId", ask.requestId)
+      .put(field, value)
+      .put("creationSource", "mobile"),
+    recordings
+  )
+
+  /** The answers that were [sent] before, with one [recording] that was spoken for them. */
+  constructor(sent: JSONObject, recording: File) : this(R.string.answered, sent, listOf(recording))
+
   constructor(approval: Approval, approves: Boolean) : this(
     approval,
     if (approves) R.string.approved else R.string.declined,
@@ -169,14 +188,12 @@ internal class Answer private constructor(
     given.mapNotNull { it?.recording }
   )
 
-  val requestId = ask.requestId
-  private val command = JSONObject()
-    .put("type", "runtime-request.respond")
-    .put("commandId", newId())
-    .put("threadId", ask.threadId)
-    .put("requestId", ask.requestId)
-    .put(field, value)
-    .put("creationSource", "mobile")
+  val requestId: String = command.getString("requestId")
+
+  /** Notes beside its recordings whether it may have arrived, for home. */
+  fun mark(isSent: Boolean) = recordings.forEach {
+    ReplyTo.of(it)?.with(command.takeIf { isSent })?.save(it)
+  }
 
   /** Blocks its thread. */
   fun send(client: EnvironmentClient) {

@@ -185,6 +185,30 @@ class AnswerTest {
     assertEquals("Use the other table", environment.commands.first().getString("text"))
   }
 
+  @Test fun aSpokenAnswerThatOutlivesItsScreenArrivesOnce() {
+    environment.question = """{"id": "name", "question": "Which name?", "options": []}"""
+    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
+    recording.parentFile!!.mkdirs()
+    recording.writeBytes(ByteArray(32_000) { 1 })
+    val replyTo = ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null, "$REQUEST name")
+    replyTo.save(recording)
+    val first = AskModel(app, ENVIRONMENT, THREAD)
+    await { first.state is AskState.Open }
+    environment.losesAnswers = true
+    val questions = (first.state as AskState.Open).ask as Questions
+    first.send(Answer(questions, listOf(Given("Red", recording))))
+    await { first.state is AskState.Unsure }
+
+    environment.losesAnswers = false
+    val intent = AskActivity.intent(app, replyTo, replyTo.asked!!, recording)
+    val second = modelOf(screen(intent).setup())
+    await { second.state is AskState.Answered }
+    assertFalse(recording.exists())
+    assertEquals(1, environment.commands.map { "$it" }.toSet().size)
+    val answers = environment.commands.first().getJSONObject("answers")
+    assertEquals("Red", answers.getString("name"))
+  }
+
   private fun asking(tapped: Tapped? = null) = AskModel(app, ENVIRONMENT, THREAD, REQUEST, tapped)
 
   private fun opened() = asking().also { model -> await { model.state is AskState.Open } }

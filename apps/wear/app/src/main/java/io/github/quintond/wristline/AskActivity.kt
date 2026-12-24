@@ -43,8 +43,11 @@ class AskActivity : ComponentActivity() {
     val threadId = intent.getStringExtra(THREAD)!!
     val requestId = intent.getStringExtra(REQUEST)
     val tapped = tapped()
+    val unsent = intent.getStringExtra(UNSENT)?.let {
+      Unsent(intent.getStringExtra(ASKED)!!, File(it), asksToSend = !isRepeated())
+    }
     viewModelFactory {
-      initializer { AskModel(application, environmentId, threadId, requestId, tapped) }
+      initializer { AskModel(application, environmentId, threadId, requestId, tapped, unsent) }
     }
   }
 
@@ -70,7 +73,7 @@ class AskActivity : ComponentActivity() {
         AskScreen(
           model,
           about,
-          onSay = { say.launch(SayActivity.intent(this, it)) },
+          onSay = ::listen,
           onDone = ::finish
         )
       }
@@ -94,15 +97,26 @@ class AskActivity : ComponentActivity() {
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
-  /**
-   * What was tapped on a notification. It counts once: Android repeats the intent when it rebuilds
-   * this screen or the user finds it among the recent ones, and shows it behind a lock screen too.
-   */
+  private fun listen(asked: String) {
+    val replyTo = ReplyTo(
+      intent.getStringExtra(ENVIRONMENT)!!,
+      intent.getStringExtra(THREAD)!!,
+      intent.getStringExtra(TITLE)!!,
+      intent.getStringExtra(PROJECT),
+      asked
+    )
+    say.launch(SayActivity.intent(this, asked, replyTo))
+  }
+
+  /** Android does so when it rebuilds this screen, or the user finds it among the recent ones. */
+  private fun isRepeated() =
+    !isNew || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+
+  /** What was tapped on a notification. It counts once, and not behind a lock screen. */
   private fun tapped(): Tapped? {
-    val isRepeated = !isNew || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
     val isLocked = getSystemService(KeyguardManager::class.java).isDeviceLocked
     val text = intent.getStringExtra(TEXT)
-    if (isRepeated || isLocked || text == null) return null
+    if (isRepeated() || isLocked || text == null) return null
     val approves = intent.getBooleanExtra(APPROVES, false)
     return Tapped(intent.getStringExtra(REQUEST)!!, text, approves)
   }
@@ -111,9 +125,12 @@ class AskActivity : ComponentActivity() {
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val TITLE = "title"
+    private const val PROJECT = "project"
     private const val REQUEST = "request"
     private const val TEXT = "text"
     private const val APPROVES = "approves"
+    private const val ASKED = "asked"
+    private const val UNSENT = "unsent"
 
     /** [requestId] is the one to show, if the user was told which. */
     fun intent(context: Context, waiting: Waiting, requestId: String? = null): Intent =
@@ -121,10 +138,29 @@ class AskActivity : ComponentActivity() {
         .putExtra(ENVIRONMENT, waiting.environmentId)
         .putExtra(THREAD, waiting.threadId)
         .putExtra(TITLE, waiting.title)
+        .putExtra(PROJECT, waiting.project)
         .putExtra(REQUEST, requestId)
         // Android ignores extras when it compares intents. It would show the screen of an older
         // request again for the notification of a newer one.
         .setIdentifier("${waiting.environmentId}/${waiting.threadId}/${waiting.requestId}")
+
+    /** Goes on with the [unsent] recording of an answer to the question [asked]. */
+    fun intent(context: Context, replyTo: ReplyTo, asked: String, unsent: File): Intent {
+      val requestId = Questions.requestOf(asked)
+      val waiting = Waiting(
+        replyTo.environmentId,
+        replyTo.threadId,
+        requestId,
+        replyTo.title,
+        replyTo.project,
+        isQuestion = true,
+        isElsewhere = false,
+        since = null
+      )
+      return intent(context, waiting, requestId)
+        .putExtra(ASKED, asked)
+        .putExtra(UNSENT, unsent.path)
+    }
 
     /** Answers the [approval] that a notification showed, if it is still the same. */
     fun intent(context: Context, waiting: Waiting, approval: Approval, approves: Boolean): Intent =

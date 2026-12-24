@@ -97,7 +97,7 @@ class ThreadActivity : ComponentActivity() {
     ask.threadId,
     ask.requestId,
     intent.getStringExtra(TITLE)!!,
-    project = null,
+    intent.getStringExtra(PROJECT),
     isQuestion = ask is Questions,
     isElsewhere = false,
     since = null

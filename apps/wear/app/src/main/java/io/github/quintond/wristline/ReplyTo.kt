@@ -7,13 +7,15 @@ import org.json.JSONObject
 
 /**
  * The thread that a recording is meant for, kept beside it until the reply has arrived. The screen
- * that asked for the reply can be gone by then. [sent] is the reply once it may have arrived.
+ * that asked for the reply can be gone by then. [asked] is the question that it answers, if any,
+ * see [Questions.keyOf]. [sent] is the reply once it may have arrived.
  */
 internal class ReplyTo(
   val environmentId: String,
   val threadId: String,
   val title: String,
   val project: String?,
+  val asked: String? = null,
   val sent: JSONObject? = null
 ) {
   private constructor(saved: JSONObject) : this(
@@ -21,20 +23,25 @@ internal class ReplyTo(
     saved.getString("threadId"),
     saved.getString("title"),
     saved.text("project"),
+    saved.text("asked"),
     saved.optJSONObject("sent")
   )
+
+  /** What a button to go on with it says. */
+  val label get() = if (asked == null) R.string.send_reply else R.string.send_answer
 
   /** Blocks its thread for a moment. */
   fun save(recording: File) = replaceFile(besides(recording), "$this")
 
   /** Without [sent], the next try is a new message. */
-  fun with(sent: JSONObject?) = ReplyTo(environmentId, threadId, title, project, sent)
+  fun with(sent: JSONObject?) = ReplyTo(environmentId, threadId, title, project, asked, sent)
 
   override fun toString() = JSONObject()
     .put("environmentId", environmentId)
     .put("threadId", threadId)
     .put("title", title)
     .put("project", project)
+    .put("asked", asked)
     .put("sent", sent)
     .toString()
 
