@@ -520,6 +520,10 @@ internal fun HttpUrl.origin() = at("")
 /** The address as people know it. Only one that is not encrypted shows its scheme. */
 internal fun HttpUrl.shown() = "${origin()}".removePrefix("https://").removeSuffix("/")
 
+/** Names of things in the database, which tell people nothing: "Thread 284094a2-... is archived." */
+private val ID =
+  Regex("""\s["'`(]?([\w:-]*:)?[\da-f]{8}-[\da-f-]{27}(:[\w:-]*)?["'`)]?(?![\w/-])""")
+
 private fun JSONObject.valueOrThrow(): Any? {
   if (optString("_tag") == "Success") return opt("value")
   val causes = optJSONArray("cause")
@@ -529,7 +533,7 @@ private fun JSONObject.valueOrThrow(): Any? {
     val message = error.optString("message", tag)
     throw when (tag) {
       "EnvironmentAuthorizationError" -> RefusedException(Reason.REQUEST, message)
-      else -> AnsweredException(message)
+      else -> AnsweredException(message.replace(ID, ""))
     }
   }
   throw IOException(NO_ANSWER)
