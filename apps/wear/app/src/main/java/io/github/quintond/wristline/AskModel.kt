@@ -91,14 +91,16 @@ internal class AskModel(
         state = AskState.Unsure(sent, R.string.approval_unconfirmed)
         if (unsent.asksToSend) send(sent)
       }
-      else -> load()
+      else -> work(AskState.Loading, shownId) { read(shownId) }
     }
   }
 
-  fun load() {
-    val failed = state as? AskState.Failed
-    val only = failed?.requestId ?: shownId
-    work(AskState.Loading, only) { read(only, failed?.refusal, failed?.given) }
+  /** Only once for two taps: a second one would not know any more which request it is about. */
+  fun retry() {
+    val failed = state as? AskState.Failed ?: return
+    work(AskState.Loading, failed.requestId) {
+      read(failed.requestId, failed.refusal, failed.given)
+    }
   }
 
   fun onScreen(isOnScreen: Boolean) {

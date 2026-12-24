@@ -199,7 +199,7 @@ private fun AskScreen(
       KeepAwake()
       ScrollingColumn { Announced(stringResource(R.string.sending)) }
     }
-    is AskState.Failed -> Notice(state.problem, R.string.try_again, model::load)
+    is AskState.Failed -> Notice(state.problem, R.string.try_again, model::retry)
     is AskState.Open -> key(state) {
       when (val ask = state.ask) {
         is Approval -> Request(about, ask, state.refusal) { model.send(Answer(ask, it)) }

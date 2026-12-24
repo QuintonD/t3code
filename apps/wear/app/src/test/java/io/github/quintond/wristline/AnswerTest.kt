@@ -145,7 +145,7 @@ class AnswerTest {
     await { model.state is AskState.Failed }
     environment.hidesThreads = false
     environment.requestId = "next"
-    model.load()
+    model.retry()
     await { model.state != AskState.Loading }
 
     assertEquals(REQUEST, (model.state as AskState.Closed).refusedId)
@@ -278,7 +278,7 @@ class AnswerTest {
     await { request.state is AskState.Failed && thread.state is ThreadState.Failed }
 
     environment.hidesThreads = false
-    request.load()
+    request.retry()
     thread.load()
     await { request.state is AskState.Open && thread.state is ThreadState.Open }
     val refusal = (request.state as AskState.Open).refusal!!
