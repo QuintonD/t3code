@@ -73,6 +73,9 @@ internal class RefusedException(val reason: Reason, message: String) : Exception
 /** The environment took the request and answered with an error, whose text is for people. */
 internal class AnsweredException(override val message: String) : IOException(message)
 
+/** Something answers at the address, but not as T3 Code does. */
+internal class UnexpectedAnswerException(message: String) : IOException(message)
+
 /** The environment has no such thread any more. */
 internal class ThreadGoneException : IOException("The environment does not know this thread.")
 
@@ -394,10 +397,10 @@ internal class EnvironmentClient(
       refusal: (Response) -> Exception? = { null }
     ): JSONObject = call.execute().use { reply ->
       refusal(reply)?.let { throw it }
-      if (!reply.isSuccessful) throw IOException("The environment answered ${reply.code}.")
+      if (!reply.isSuccessful) throw UnexpectedAnswerException("It answered ${reply.code}.")
       val json = parse(reply.body!!.string())
       // For a field that is null, Android returns the text "null".
-      if (json?.isNull(field) == false) json else throw IOException(UNREADABLE)
+      if (json?.isNull(field) == false) json else throw UnexpectedAnswerException(UNREADABLE)
     }
 
     /** OkHttp crashes on a header with a line break or another character that is not allowed. */

@@ -45,6 +45,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import io.github.quintond.wristline.RefusedException.Reason
 import java.io.IOException
+import java.net.UnknownHostException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl
 
@@ -110,14 +113,27 @@ internal class PairModel(application: Application, private val saved: SavedState
   private fun find(address: HttpUrl, code: String): PairState {
     val id = try {
       EnvironmentClient.identify(address)
-    } catch (_: IOException) {
-      return PairState.Form(R.string.pair_not_found)
+    } catch (error: IOException) {
+      return PairState.Form(reason(error))
     }
     val known = pairings.all().find { it.environmentId == id }?.address
     return if (known == null || known.origin() == address.origin()) {
       finish(address, code, id)
     } else {
       PairState.Moved(known.shown(), address, code, id)
+    }
+  }
+
+  /** Why no T3 Code was found, as far as [error] tells. */
+  @StringRes
+  private fun reason(error: IOException): Int {
+    val causes = generateSequence<Throwable>(error) { it.cause }
+    return when {
+      error is UnexpectedAnswerException -> R.string.pair_not_t3
+      error is UnknownHostException -> R.string.pair_no_such_name
+      causes.any { it is CertificateException || it is SSLPeerUnverifiedException } ->
+        R.string.pair_bad_certificate
+      else -> R.string.pair_not_found
     }
   }
 

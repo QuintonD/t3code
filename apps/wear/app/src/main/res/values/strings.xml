@@ -32,6 +32,9 @@
   <string name="pair_no_code">Enter the pairing code from T3 Code too.</string>
   <string name="pair_not_https">That address is not encrypted. Use one that starts with https.</string>
   <string name="pair_not_found">T3 Code did not answer at that address. Check it, and the connection of this watch.</string>
+  <string name="pair_no_such_name">This watch cannot find that name. Check its spelling, and the connection of this watch.</string>
+  <string name="pair_bad_certificate">The certificate of that address is not trusted. Check the address, and the date of this watch.</string>
+  <string name="pair_not_t3">That address did not answer as T3 Code does. Check it, and that T3 Code is running.</string>
   <string name="pair_unfinished">Pairing did not finish. Try again, and make a new code if this one is refused.</string>
   <string name="pair_code_refused">That code is wrong, used or too old. Make a new one in T3 Code.</string>
   <string name="pair_clock">The clocks of this watch and that computer differ. Correct them, then try again.</string>
