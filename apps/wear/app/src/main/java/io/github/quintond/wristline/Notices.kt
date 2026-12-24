@@ -19,6 +19,7 @@ private const val GLANCE_LINES = 3
 private const val QUESTION_LENGTH = 500
 private const val SUMMARY_LENGTH = 140
 private const val REQUEST = "request"
+private const val BARE = "bare"
 
 /** The notifications of this app: one for each thread that needs the user or has ended. */
 internal class Notices(private val context: Context) {
@@ -43,7 +44,12 @@ internal class Notices(private val context: Context) {
     val notice = builder(Channel.WAITING, open)
       .setContentTitle(context.getString(title(waiting, ask)))
       .setSubText(listOfNotNull(waiting.project, waiting.title).joinToString(": "))
-      .addExtras(Bundle().apply { putString(REQUEST, waiting.requestId) })
+      .addExtras(
+        Bundle().apply {
+          putString(REQUEST, waiting.requestId)
+          putBoolean(BARE, ask == null && !waiting.isElsewhere)
+        }
+      )
       .setOnlyAlertOnce(isUpdate)
     when (ask) {
       is Approval -> show(notice, open, waiting, ask)
@@ -105,32 +111,31 @@ internal class Notices(private val context: Context) {
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
-  /** Silence would read as "nothing needs you". Each [tag] shows, one for each computer. */
-  fun showStopped(reason: String, tag: String = reason) =
-    showSilence(R.string.follow_stopped, reason, tag)
+  /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
+  fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
+
+  fun clearStopped() = active(STOPPED).forEach { manager.cancel(it.tag, it.id) }
 
   /** The computer [name] does not answer, but this app still tries to reach it. */
   fun showAway(name: String) = showSilence(
+    AWAY,
+    name,
     R.string.follow_away,
-    context.getString(R.string.follow_away_detail, name),
-    name
+    context.getString(R.string.follow_away_detail, name)
   )
 
-  private fun showSilence(@StringRes title: Int, reason: String, tag: String) = manager.notify(
-    tag,
-    STOPPED,
-    builder(Channel.WAITING, Intent(context, MainActivity::class.java))
-      .setContentTitle(context.getString(title))
-      .say(reason)
-      .setOnlyAlertOnce(true)
-      .setAutoCancel(true)
-      .build()
-  )
+  fun clearAway(name: String) = manager.cancel(name, AWAY)
 
-  /** Clears what was said of the computer [name], or of any without one. */
-  fun clearStopped(name: String? = null) = active(STOPPED)
-    .filter { name == null || it.tag == name }
-    .forEach { manager.cancel(it.tag, it.id) }
+  private fun showSilence(id: Int, tag: String, @StringRes title: Int, text: String) =
+    manager.notify(
+      tag,
+      id,
+      builder(Channel.WAITING, Intent(context, MainActivity::class.java))
+        .setContentTitle(context.getString(title))
+        .say(text)
+        .setAutoCancel(true)
+        .build()
+    )
 
   /** For when nobody follows [environmentId], or any without one: an answer would not clear them. */
   fun clearWaiting(environmentId: String? = null) = active(WAITING)
@@ -150,6 +155,13 @@ internal class Notices(private val context: Context) {
       val request = it.notification.extras.getString(REQUEST).orEmpty()
       it.tag.removePrefix(tag(environmentId, "")) to request
     }
+
+  /** The threads whose alert lacks what is asked. */
+  fun bare(environmentId: String): Set<String> = active(WAITING)
+    .filter { it.tag.startsWith(tag(environmentId, "")) }
+    .filter { it.notification.extras.getBoolean(BARE) }
+    .map { it.tag.removePrefix(tag(environmentId, "")) }
+    .toSet()
 
   /** Shows on the watch face for as long as this app keeps a connection. */
   fun following(text: String): Notification {
@@ -214,6 +226,7 @@ internal class Notices(private val context: Context) {
     private const val WAITING = 2
     private const val ENDED = 3
     private const val STOPPED = 4
+    private const val AWAY = 5
 
     fun allowed(context: Context) =
       NotificationManagerCompat.from(context).areNotificationsEnabled()

@@ -29,7 +29,7 @@ internal data class Waiting(
   val isElsewhere: Boolean,
   private val since: String?
 ) {
-  /** Nobody may ever answer a link or a sign-in, and T3 Code keeps those for good. */
+  /** A link or a sign-in outlives its run, and nobody may ever answer it. */
   fun isStale() = isElsewhere && try {
     Instant.parse(since.orEmpty()) < Instant.now() - STALE
   } catch (_: DateTimeParseException) {

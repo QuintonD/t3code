@@ -54,6 +54,6 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   /** Without [waiting] the environment did not answer, or refused for the reason in [problem]. */
   private class Reply(shell: Shell?, @StringRes val problem: Int? = null) {
     val waiting = shell?.waiting()
-    val isActive = !waiting.isNullOrEmpty() || !shell?.busy().isNullOrEmpty()
+    val isActive = waiting.orEmpty().any { !it.isStale() } || !shell?.busy().isNullOrEmpty()
   }
 }
