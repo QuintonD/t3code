@@ -36,6 +36,12 @@ internal class ReplyTo(
   /** Without [sent], the next try is a new message. */
   fun with(sent: JSONObject?) = ReplyTo(environmentId, threadId, title, project, asked, sent)
 
+  fun withoutQuestion() = ReplyTo(environmentId, threadId, title, project)
+
+  /** Whether it answers a question of the request [requestId]. */
+  fun isFor(environmentId: String, requestId: String) =
+    environmentId == this.environmentId && asked?.let(Questions::requestOf) == requestId
+
   override fun toString() = JSONObject()
     .put("environmentId", environmentId)
     .put("threadId", threadId)

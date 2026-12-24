@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 
 internal sealed interface AskState {
@@ -231,5 +232,22 @@ internal class AskModel(
     if (next !is AskState.Answered && next !is AskState.Closed) return
     notices.clear(environmentId, threadId, requestId)
     tellTooLate()
+    requestId?.let(::keepForThread)
+  }
+
+  /**
+   * What else was said to the request [closedId] can no longer answer it, but still go to the thread.
+   * One that may have arrived is left to its next try, which finds out whether it counted.
+   */
+  private fun keepForThread(closedId: String) {
+    for (recording in SendModel.unsent(getApplication()).filter(SendModel::claim)) {
+      val replyTo = ReplyTo.of(recording)?.takeIf { it.isFor(environmentId, closedId) }
+      try {
+        if (replyTo?.sent == null) replyTo?.withoutQuestion()?.save(recording)
+      } catch (_: IOException) {
+        // Without room for this it says once more that the question is closed.
+      }
+      SendModel.release(recording)
+    }
   }
 }
