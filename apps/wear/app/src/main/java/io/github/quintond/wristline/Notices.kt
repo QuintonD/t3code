@@ -210,10 +210,14 @@ internal class Notices(private val context: Context) {
       .setSmallIcon(R.drawable.ic_notice)
       .setContentIntent(activity(opens))
 
+  /**
+   * Always a new screen. Without the flag, a second tap on one notification can bring the app
+   * forward with the screen of another, and the user would answer the wrong agent.
+   */
   private fun activity(intent: Intent) = PendingIntent.getActivity(
     context,
     0,
-    intent,
+    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
   )
 
