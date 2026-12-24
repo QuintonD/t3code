@@ -29,6 +29,14 @@ internal class Names(context: Context) {
   }
 }
 
+/** A thread as the user knows it. */
+internal class NamedThread(
+  val environmentId: String,
+  val threadId: String,
+  val title: String,
+  val project: String?
+)
+
 /** Tells threads with the same title apart: the computer, if there are several, and the [project]. */
 internal fun placeOf(context: Context, environmentId: String, project: String?): String? {
   val computer = Names(context).of(environmentId, Pairings(context).all())

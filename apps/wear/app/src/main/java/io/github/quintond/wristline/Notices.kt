@@ -120,6 +120,19 @@ internal class Notices(private val context: Context) {
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
+  /** The user has not seen yet that their answer to this thread changed nothing. */
+  fun showTooLate(subject: NamedThread) {
+    val notice = builder(Channel.ENDED, Intent(context, MainActivity::class.java))
+      .setContentTitle(subject.title)
+      .setSubText(placeOf(context, subject.environmentId, subject.project))
+      .say(context.getString(R.string.answer_too_late))
+      .setAutoCancel(true)
+    manager.notify(tag(subject.environmentId, subject.threadId), TOO_LATE, notice.build())
+  }
+
+  fun clearTooLate(subject: NamedThread) =
+    manager.cancel(tag(subject.environmentId, subject.threadId), TOO_LATE)
+
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
 
@@ -248,6 +261,7 @@ internal class Notices(private val context: Context) {
     private const val ENDED = 3
     private const val STOPPED = 4
     private const val AWAY = 5
+    private const val TOO_LATE = 6
 
     fun allowed(context: Context) =
       NotificationManagerCompat.from(context).areNotificationsEnabled()

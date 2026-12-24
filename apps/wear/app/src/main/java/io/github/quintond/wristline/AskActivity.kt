@@ -39,15 +39,19 @@ import kotlinx.coroutines.launch
 /** Shows what an agent waits for, and takes the answer. */
 class AskActivity : ComponentActivity() {
   private val model by viewModels<AskModel> {
-    val environmentId = intent.getStringExtra(ENVIRONMENT)!!
-    val threadId = intent.getStringExtra(THREAD)!!
+    val subject = NamedThread(
+      intent.getStringExtra(ENVIRONMENT)!!,
+      intent.getStringExtra(THREAD)!!,
+      intent.getStringExtra(TITLE)!!,
+      intent.getStringExtra(PROJECT)
+    )
     val requestId = intent.getStringExtra(REQUEST)
     val tapped = tapped()
     val unsent = intent.getStringExtra(UNSENT)?.let {
       Unsent(intent.getStringExtra(ASKED)!!, File(it), asksToSend = !isRepeated())
     }
     viewModelFactory {
-      initializer { AskModel(application, environmentId, threadId, requestId, tapped, unsent) }
+      initializer { AskModel(application, subject, requestId, tapped, unsent) }
     }
   }
 
@@ -81,9 +85,21 @@ class AskActivity : ComponentActivity() {
     lifecycleScope.launch { snapshotFlow { model.state }.drop(1).collect { closeIfDone() } }
   }
 
+  override fun onStart() {
+    super.onStart()
+    model.onScreen(true)
+  }
+
   override fun onStop() {
     super.onStop()
+    if (!isChangingConfigurations) model.onScreen(false)
     closeIfDone()
+  }
+
+  /** For Done and Back, but not when Android removes this screen for that of another alert. */
+  override fun finish() {
+    model.onRead()
+    super.finish()
   }
 
   /**

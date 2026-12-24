@@ -30,7 +30,10 @@ internal sealed interface AskState {
   class Answered(@StringRes val done: Int) : AskState
 
   /** Answered or ended. With [isRefusal] the user has just answered it, and that changed nothing. */
-  class Closed(val isRefusal: Boolean) : AskState
+  class Closed(val isRefusal: Boolean) : AskState {
+    /** The user has closed the screen that said so. */
+    var isRead = false
+  }
 }
 
 /**
@@ -43,22 +46,27 @@ internal class Unsent(val asked: String, val recording: File, val asksToSend: Bo
 internal class Tapped(val requestId: String, val text: String, val approves: Boolean)
 
 /**
- * Shows what one thread waits for, the request [shownId] before any other, and sends the answer,
+ * Shows what the thread [subject] waits for, the request [shownId] before any other, and sends the answer,
  * never later than the user asked for. With an [unsent] answer only its own request will do.
  */
 internal class AskModel(
   application: Application,
-  private val environmentId: String,
-  private val threadId: String,
+  private val subject: NamedThread,
   private val shownId: String? = null,
   tapped: Tapped? = null,
   private val unsent: Unsent? = null
 ) : AndroidViewModel(application) {
   var state by mutableStateOf<AskState>(AskState.Loading)
     private set
+  private val environmentId = subject.environmentId
+  private val threadId = subject.threadId
   private val pairings = Pairings(application)
   val hearing = Hearing(pairings, environmentId)
+  private val notices = Notices(application)
   private val main = Handler(Looper.getMainLooper())
+
+  /** Whether the user can see it. */
+  private var isOnScreen = false
 
   init {
     val sent = unsent?.run { ReplyTo.of(recording)?.sent?.let { Answer(it, recording) } }
@@ -75,6 +83,27 @@ internal class AskModel(
   fun load() {
     val only = shownId.takeIf { unsent != null }
     work(AskState.Loading, only) { read(only, isAnswer = false) }
+  }
+
+  fun onScreen(isOnScreen: Boolean) {
+    this.isOnScreen = isOnScreen
+    tellTooLate()
+  }
+
+  /** The user is done with what the screen says. */
+  fun onRead() {
+    (state as? AskState.Closed)?.isRead = true
+  }
+
+  /** The next alert can remove a screen that nobody has read, and the user would trust their answer. */
+  private fun tellTooLate() {
+    val closed = state as? AskState.Closed ?: return
+    if (!closed.isRefusal || closed.isRead) return
+    if (isOnScreen) {
+      notices.clearTooLate(subject)
+    } else {
+      notices.showTooLate(subject)
+    }
   }
 
   /** Reads the request first. One that says something else by now is shown instead. */
@@ -175,6 +204,7 @@ internal class AskModel(
     // What was kept would cover the refusal.
     if (next is AskState.Open && next.refusal == null) ask(next, next.given)
     if (next !is AskState.Answered && next !is AskState.Closed) return
-    Notices(getApplication()).clear(environmentId, threadId, requestId)
+    notices.clear(environmentId, threadId, requestId)
+    tellTooLate()
   }
 }

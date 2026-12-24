@@ -1,6 +1,8 @@
 package io.github.quintond.wristline
 
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
@@ -30,6 +32,7 @@ private const val PROMPT = "pnpm db:migrate"
 class AnswerTest {
   private val app = RuntimeEnvironment.getApplication()
   private val environment = FakeEnvironment(PROMPT)
+  private val subject = NamedThread(ENVIRONMENT, THREAD, title = "Migrate", project = null)
 
   @Before fun start() = environment.start(app)
 
@@ -142,6 +145,20 @@ class AnswerTest {
     assertTrue(screen.get().isFinishing)
   }
 
+  /** Android removes the screen of one alert when the user opens the next. */
+  @Test fun aRefusalThatNobodyReadIsStillTold() {
+    environment.isPending = false
+    val screen = screen(approving()).setup()
+    val model = modelOf(screen)
+    await { model.state is AskState.Closed }
+    screen.pause().stop().destroy()
+
+    val notices = app.getSystemService(NotificationManager::class.java).activeNotifications
+    val extras = notices.single().notification.extras
+    assertEquals("Migrate", extras.getString(Notification.EXTRA_TITLE))
+    assertEquals(app.getString(R.string.answer_too_late), extras.getString(Notification.EXTRA_TEXT))
+  }
+
   @Test fun aRecordingStaysUntilItsThreadIsConfirmed() {
     val recording = File(app.filesDir, "recordings/1766000000000.pcm")
     recording.parentFile!!.mkdirs()
@@ -192,7 +209,7 @@ class AnswerTest {
     recording.writeBytes(ByteArray(32_000) { 1 })
     val replyTo = ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null, "$REQUEST name")
     replyTo.save(recording)
-    val first = AskModel(app, ENVIRONMENT, THREAD)
+    val first = AskModel(app, subject)
     await { first.state is AskState.Open }
     environment.losesAnswers = true
     val questions = (first.state as AskState.Open).ask as Questions
@@ -209,7 +226,8 @@ class AnswerTest {
     assertEquals("Red", answers.getString("name"))
   }
 
-  private fun asking(tapped: Tapped? = null) = AskModel(app, ENVIRONMENT, THREAD, REQUEST, tapped)
+  private fun asking(tapped: Tapped? = null) =
+    AskModel(app, subject, REQUEST, tapped)
 
   private fun opened() = asking().also { model -> await { model.state is AskState.Open } }
 
