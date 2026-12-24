@@ -9,12 +9,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -157,7 +161,10 @@ private fun AskScreen(
   }
 }
 
-/** The buttons come after all of the text, so that nobody approves what they did not pass. */
+/**
+ * The buttons come after all of the text, so that nobody approves what they did not pass. Tight, so
+ * that both show without scrolling below a short one.
+ */
 @Composable
 private fun Request(
   title: String,
@@ -165,7 +172,7 @@ private fun Request(
   refusal: String?,
   answer: (approves: Boolean) -> Unit
 ) {
-  ScrollingColumn {
+  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
     refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
     Detail(title)
     Text(
@@ -186,14 +193,21 @@ private fun Request(
     if (!approval.canApprove && !approval.canDecline) {
       Detail(stringResource(R.string.approval_elsewhere))
     }
-    if (approval.canApprove) {
-      Button(onClick = { answer(true) }, modifier = Modifier.fillMaxWidth()) {
-        Centred(R.string.approve)
+    // Below each other where large text leaves no room.
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+      verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      val tight = PaddingValues(horizontal = 4.dp)
+      if (approval.canApprove) {
+        Button(onClick = { answer(true) }, contentPadding = tight) {
+          Text(stringResource(R.string.approve))
+        }
       }
-    }
-    if (approval.canDecline) {
-      FilledTonalButton(onClick = { answer(false) }, modifier = Modifier.fillMaxWidth()) {
-        Centred(R.string.decline)
+      if (approval.canDecline) {
+        FilledTonalButton(onClick = { answer(false) }, contentPadding = tight) {
+          Text(stringResource(R.string.decline))
+        }
       }
     }
   }
