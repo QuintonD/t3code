@@ -174,21 +174,41 @@ internal class AskModel(
   /** Another screen can have seen that the question is closed, see [keepForThread]. */
   private fun isReply(recording: File) = ReplyTo.of(recording)?.run { asked == null } ?: false
 
-  private fun deliver(answer: Answer): AskState =
-    attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
-      try {
-        val client = pairings.client(environmentId)
-        answer.mark(isSent = true)
-        answer.send(client)
-        answer.forget()
-        AskState.Answered(answer.verdict.done)
-      } catch (error: AnsweredException) {
-        answer.mark(isSent = false)
-        val next = read(answer.requestId, error.message, answer.verdict)
-        if (next is AskState.Answered) answer.forget()
-        next
-      }
+  /**
+   * An earlier one with the same recording may have arrived. Then it goes first, or its words would
+   * be offered again as never sent. While the request is open, the user has replaced it.
+   */
+  private fun deliver(answer: Answer): AskState {
+    val earlier = answer.sentBefore() ?: return deliver(answer, first = answer)
+    return when (val now = read(answer.requestId)) {
+      is AskState.Open -> deliver(answer, first = answer)
+      is AskState.Failed -> AskState.Unsure(answer, now.problem)
+      else -> deliver(answer, first = earlier)
     }
+  }
+
+  private fun deliver(answer: Answer, first: Answer): AskState =
+    attempt({ AskState.Unsure(answer, it ?: R.string.approval_unconfirmed) }) {
+      val next = try {
+        val client = pairings.client(environmentId)
+        first.mark(isSent = true)
+        first.send(client)
+        first.forget()
+        outcome(first.verdict, answer.verdict)
+      } catch (error: AnsweredException) {
+        first.mark(isSent = false)
+        read(answer.requestId, error.message, answer.verdict)
+      }
+      if (next is AskState.Answered) answer.forget()
+      next
+    }
+
+  /** The user has just [given] something, and [counted] is what the environment took. */
+  private fun outcome(counted: Verdict, given: Verdict) = if (counted == given) {
+    AskState.Answered(counted.done)
+  } else {
+    AskState.Closed(counted.instead, isRefusal = true)
+  }
 
   /**
    * After a refusal, only the request that was answered is of interest. The user has just [given]
@@ -217,8 +237,7 @@ internal class AskModel(
         ask != null -> AskState.Open(ask, refusal)
         given == null || known == null ->
           AskState.Closed(R.string.approval_closed, isRefusal = given != null)
-        known == given -> AskState.Answered(known.done)
-        else -> AskState.Closed(known.instead, isRefusal = true)
+        else -> outcome(known, given)
       }
     }
 

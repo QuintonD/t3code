@@ -274,6 +274,42 @@ class AnswerTest {
     assertEquals("Red", answers.getString("name"))
   }
 
+  /** The words counted, so offering them again would tell the agent twice. */
+  @Test fun anOlderScreenDoesNotForgetWhatMayHaveArrived() {
+    environment.question = NAME
+    val recording = recorded(replyTo("$REQUEST name"))
+    val (first, older) = List(2) { AskModel(app, subject) }
+    await { first.state is AskState.Open && older.state is AskState.Open }
+    environment.losesAnswers = true
+    first.answer("Red", recording)
+    await { first.state is AskState.Unsure }
+
+    environment.losesAnswers = false
+    older.answer("Blue", recording)
+    await { older.state is AskState.Closed }
+    assertEquals(R.string.answered_before, (older.state as AskState.Closed).text)
+    assertFalse(recording.exists())
+    val answers = environment.commands.map { it.getJSONObject("answers").getString("name") }
+    assertEquals(setOf("Red"), answers.toSet())
+  }
+
+  /** The first never arrived, so the last word of the user counts. */
+  @Test fun anAnswerThatWasReplacedIsNotApplied() {
+    environment.question = NAME
+    val answer = replyTo("$REQUEST name")
+    val recording = recorded(answer)
+    val model = AskModel(app, subject)
+    await { model.state is AskState.Open }
+    val asked = (model.state as AskState.Open).ask as Questions
+    Answer(asked, listOf(Given("Red", recording))).mark(isSent = true)
+
+    model.answer("Blue", recording)
+    await { model.state is AskState.Answered }
+    val command = environment.commands.single()
+    assertEquals("Blue", command.getJSONObject("answers").getString("name"))
+    assertFalse(recording.exists())
+  }
+
   @Test fun whatWasSaidIsOfferedOnlyToItsOwnQuestion() {
     environment.question = NAME
     val other = keptFor("$REQUEST colour")

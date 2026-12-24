@@ -238,6 +238,11 @@ internal class Answer private constructor(
   val requestId: String = command.getString("requestId")
   val verdict = Verdict.of(command)!!
 
+  /** Another answer that was sent with some of the same recordings, and may have arrived. */
+  fun sentBefore(): Answer? = recordings.firstNotNullOfOrNull { ReplyTo.of(it)?.sent }
+    ?.takeIf { "$it" != "$command" }
+    ?.let { sent -> Answer(sent, recordings.filter { "${ReplyTo.of(it)?.sent}" == "$sent" }) }
+
   /** Notes beside its recordings whether it may have arrived, for home. */
   fun mark(isSent: Boolean) = recordings.forEach {
     ReplyTo.of(it)?.with(command.takeIf { isSent })?.save(it)
