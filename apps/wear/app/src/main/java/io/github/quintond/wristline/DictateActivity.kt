@@ -161,6 +161,7 @@ open class DictateActivity : ComponentActivity() {
       (state as? DictationState.Listening)?.let { state = it.copy(words = words) }
     }
     running.liveWords = live
+    onListen(file)
     running.recorder = VoiceRecorder(file, RecorderListener()).also { it.start() }
     live.start()
   }
@@ -171,6 +172,9 @@ open class DictateActivity : ComponentActivity() {
     // Not kept below it, because the next press of the button would then close the send screen.
     finish()
   }
+
+  /** Just before the microphone starts, so this has to be quick. */
+  protected open fun onListen(recording: File) = Unit
 
   protected open fun handOver(recording: File) {
     startActivity(SendActivity.intent(this, recording))

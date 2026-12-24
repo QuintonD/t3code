@@ -38,6 +38,9 @@
   <string name="pair_version">This app does not fit the T3 Code on that computer. Update both.</string>
   <string name="pair_one_hour">That code signs in for one hour only. Make one under Sharing &amp; access in T3 Code.</string>
   <string name="pair_not_allowed">That code cannot start work. Make another under Sharing &amp; access in T3 Code.</string>
+  <string name="send_reply">Send reply</string>
+  <string name="reply_unconfirmed">It may have arrived.</string>
+  <string name="start_thread_instead">New thread instead</string>
   <string name="send_recording">Send recording</string>
   <string name="environment">Environment</string>
   <string name="project">Project</string>
@@ -53,6 +56,7 @@
   <string name="send_transcribing">Turning speech into text</string>
   <string name="send_starting">Starting the thread</string>
   <string name="send_started">Thread started</string>
+  <string name="send_elsewhere">Already on its way. Wristline lists it until it has arrived.</string>
   <string name="send_gone">This recording was sent or deleted before.</string>
   <string name="start_over">Start over</string>
   <string name="start_over_warning">Look in T3 Code before you start over, or you may get two threads.</string>

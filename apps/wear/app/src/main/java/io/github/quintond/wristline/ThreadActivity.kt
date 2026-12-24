@@ -34,7 +34,12 @@ class ThreadActivity : ComponentActivity() {
   private val model by viewModels<ThreadModel> {
     val environmentId = intent.getStringExtra(ENVIRONMENT)!!
     val threadId = intent.getStringExtra(THREAD)!!
-    viewModelFactory { initializer { ThreadModel(application, environmentId, threadId) } }
+    val unsent = intent.getStringExtra(UNSENT)?.let(::File)
+    // Android can open this again hours later, when the reply may no longer be wanted.
+    val asksToSend = isNew && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+    viewModelFactory {
+      initializer { ThreadModel(application, environmentId, threadId, unsent, asksToSend) }
+    }
   }
 
   private val say = registerForActivityResult(StartActivityForResult()) { result ->
@@ -46,8 +51,11 @@ class ThreadActivity : ComponentActivity() {
     }
   }
 
+  private var isNew = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    isNew = savedInstanceState == null
     val place = placeOf(this, intent.getStringExtra(ENVIRONMENT)!!, intent.getStringExtra(PROJECT))
     val subject = Subject(intent.getStringExtra(TITLE)!!, place)
     setContent {
@@ -77,10 +85,11 @@ class ThreadActivity : ComponentActivity() {
     closeIfSent()
   }
 
-  /** Left open, it would still say "Sent" when the user comes back for the answer. */
+  /** Left open, it would still say "Sent" or "Sent before" when the user comes back for the answer. */
   private fun closeIfSent() {
     val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-    if (model.state == ThreadState.Sent && isLeft && !isChangingConfigurations) finish()
+    val isDone = model.state == ThreadState.Sent || model.state == ThreadState.Gone
+    if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
   private fun waitingFor(ask: Ask) = Waiting(
@@ -94,7 +103,15 @@ class ThreadActivity : ComponentActivity() {
     since = null
   )
 
-  private fun listen() = say.launch(SayActivity.intent(this, REPLY))
+  private fun listen() {
+    val replyTo = ReplyTo(
+      intent.getStringExtra(ENVIRONMENT)!!,
+      intent.getStringExtra(THREAD)!!,
+      intent.getStringExtra(TITLE)!!,
+      intent.getStringExtra(PROJECT)
+    )
+    say.launch(SayActivity.intent(this, REPLY, replyTo))
+  }
 
   /** The microphone must not start behind a lock, or when this is found among the recent screens. */
   private fun wasAskedToListen() = intent.getBooleanExtra(SAYS, false) &&
@@ -108,6 +125,7 @@ class ThreadActivity : ComponentActivity() {
     private const val PROJECT = "project"
     private const val SAYS = "says"
     private const val REPLY = "reply"
+    private const val UNSENT = "unsent"
 
     fun intent(context: Context, working: Working): Intent =
       intent(context, working.environmentId, working.threadId, working.title, working.project)
@@ -119,6 +137,11 @@ class ThreadActivity : ComponentActivity() {
         // Android ignores extras when it compares intents. For one that it has seen it would only
         // bring the app forward, with whatever thread was open last.
         .setIdentifier("${ended.environmentId}/${ended.threadId}/${ended.runId}/$says")
+
+    /** Goes on with the [unsent] recording of a reply. */
+    fun intent(context: Context, replyTo: ReplyTo, unsent: File): Intent =
+      intent(context, replyTo.environmentId, replyTo.threadId, replyTo.title, replyTo.project)
+        .putExtra(UNSENT, unsent.path)
 
     private fun intent(
       context: Context,
@@ -168,6 +191,7 @@ private fun ThreadScreen(
       ) { Centred(R.string.send) }
     }
     is ThreadState.Unsure -> Notice(state.problem, R.string.try_again) { model.send(state) }
+    ThreadState.Gone -> Notice(R.string.send_gone, R.string.done, onDone)
     ThreadState.Sent -> ScrollingColumn {
       Announced(stringResource(R.string.sent))
       Button(onClick = onDone) { Text(stringResource(R.string.done)) }

@@ -14,6 +14,9 @@ import java.io.File
 import kotlin.concurrent.thread
 
 internal sealed interface SendState {
+  /** It was said to a thread, and still can go there. */
+  class Reply(val to: ReplyTo) : SendState
+
   /** [problem] is why the last try failed before a thread could have started. */
   class Choose(@StringRes val problem: Int? = null) : SendState
 
@@ -29,6 +32,9 @@ internal sealed interface SendState {
   class Unsure(@StringRes val problem: Int, val answer: String? = null) : SendState
 
   data object Started : SendState
+
+  /** Another screen is sending the recording. */
+  data object Elsewhere : SendState
 
   /** The recording was sent or deleted before, here or on another screen. */
   data object Gone : SendState
@@ -61,6 +67,10 @@ internal class SendModel private constructor(application: Application, val recor
   var state by mutableStateOf<SendState>(SendState.Choose())
     private set
   private val saved = startOf(recording)
+  private var replyTo: ReplyTo? = null
+
+  /** The user knows that the reply may have arrived. */
+  private var isWarned = false
   private val names = Names(application)
   private val choices = application.getSharedPreferences("destination", Context.MODE_PRIVATE)
   private val main = Handler(Looper.getMainLooper())
@@ -70,11 +80,27 @@ internal class SendModel private constructor(application: Application, val recor
       // Android can open this screen again after the thread was confirmed.
       !recording.exists() -> state = SendState.Gone
       saved.exists() -> sendAgain()
-      else -> chooseLast()
+      else -> ReplyTo.of(recording)?.let(::offerReply) ?: chooseLast()
     }
   }
 
   fun nameOf(pairing: Pairing) = names.of(pairing, environments)
+
+  /** From a question about the recording. */
+  fun goBack() = show(replyTo?.let(SendState::Reply) ?: SendState.Choose())
+
+  /** Starts a thread with what was said as a reply. */
+  fun useForThread() = whenFree {
+    replyTo = null
+    state = SendState.Choose()
+    chooseLast()
+  }
+
+  private fun offerReply(reply: ReplyTo) {
+    replyTo = reply
+    isWarned = reply.sent != null
+    state = SendState.Reply(reply)
+  }
 
   fun show(next: SendState) {
     if (state !is SendState.Working) state = next
@@ -143,6 +169,7 @@ internal class SendModel private constructor(application: Application, val recor
         val words = pairings.client(from).transcribe(recording)
         if (words.isBlank()) return@attempt SendState.Choose(R.string.send_no_words)
         ThreadStart.save(saved, words, destination)
+        ReplyTo.forget(recording)
         main.post { state = SendState.Working(R.string.send_starting) }
         deliver()
       }
@@ -157,13 +184,19 @@ internal class SendModel private constructor(application: Application, val recor
     chooseLast()
   }
 
-  fun delete() = whenFree { recording.delete() }
+  fun delete() = whenFree {
+    recording.delete()
+    ReplyTo.forget(recording)
+  }
 
-  /** A second screen for the same recording may be sending it, or have sent it already. */
+  /** Another screen for the same recording may be sending it, or have tried or done so already. */
   private fun whenFree(action: () -> Unit) {
+    val reply = ReplyTo.of(recording)
     when {
-      recording in working -> show(SendState.Choose(R.string.send_transcribing))
+      recording in claimed -> show(SendState.Elsewhere)
       !recording.exists() -> state = SendState.Gone
+      // Once saved, the thread is what the user chose.
+      reply?.sent != null && !isWarned && !saved.exists() -> offerReply(reply)
       else -> action()
     }
   }
@@ -183,22 +216,37 @@ internal class SendModel private constructor(application: Application, val recor
   /** Goes on when the screen is left. */
   private fun work(@StringRes step: Int, action: () -> SendState) {
     state = SendState.Working(step)
+    claimed += recording
     working[recording] = this
     thread {
       val next = action()
       main.post {
         working.remove(recording)
+        release(recording)
         state = next
       }
     }
   }
 
   companion object {
+    /** What is kept beside a recording. */
+    private val BESIDES = setOf("json", ReplyTo.EXTENSION)
     private const val LAST_ENVIRONMENT = "environment"
     private const val LAST_PROJECT = "project:"
 
     /** So that a screen that is opened again shows the work under way and does not start it twice. */
     private val working = HashMap<File, SendModel>()
+
+    /** The recordings that a screen is sending right now, which only one may do at a time. */
+    private val claimed = HashSet<File>()
+
+    /**
+     * For a reply, until [release]. False if another screen sends the [recording] or has made it a
+     * thread. Only on the main thread.
+     */
+    fun claim(recording: File) = !startOf(recording).exists() && claimed.add(recording)
+
+    fun release(recording: File) = claimed.remove(recording)
 
     fun of(application: Application, recording: File) =
       working[recording] ?: SendModel(application, recording)
@@ -208,7 +256,7 @@ internal class SendModel private constructor(application: Application, val recor
       val files = File(context.filesDir, "recordings").listFiles().orEmpty()
       val recordings = files.filter { it.extension == "pcm" && it.length() > 0 }
       // The recording goes first once its thread is confirmed, so a start without one is done.
-      files.filter { it.extension == "json" && recordingOf(it) !in files }.forEach(File::delete)
+      files.filter { it.extension in BESIDES && recordingOf(it) !in files }.forEach(File::delete)
       return recordings.sortedByDescending { it.name }
     }
 

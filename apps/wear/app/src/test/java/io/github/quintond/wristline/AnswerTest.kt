@@ -155,6 +155,28 @@ class AnswerTest {
     assertEquals("Fix the login page", message.getString("text"))
   }
 
+  @Test fun aReplyThatOutlivesItsScreenReachesItsThreadOnce() {
+    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
+    recording.parentFile!!.mkdirs()
+    recording.writeBytes(ByteArray(32_000) { 1 })
+    ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null).save(recording)
+    environment.losesAnswers = true
+    val first = ThreadModel(app, ENVIRONMENT, THREAD)
+    first.send(FollowUp(THREAD, "Use the other table", recording))
+    await { first.state is ThreadState.Unsure }
+
+    environment.losesAnswers = false
+    assertTrue(SendModel.of(app, recording).state is SendState.Reply)
+    val second = ThreadModel(app, ENVIRONMENT, THREAD, recording)
+    await { second.state == ThreadState.Sent }
+    first.send(first.state as ThreadState.Unsure)
+    await { first.state == ThreadState.Gone }
+    assertFalse(recording.exists())
+    assertEquals(1, environment.commands.map { "$it" }.toSet().size)
+    assertEquals("message.dispatch", environment.commands.first().getString("type"))
+    assertEquals("Use the other table", environment.commands.first().getString("text"))
+  }
+
   private fun asking(tapped: Tapped? = null) = AskModel(app, ENVIRONMENT, THREAD, REQUEST, tapped)
 
   private fun opened() = asking().also { model -> await { model.state is AskState.Open } }

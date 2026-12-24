@@ -29,19 +29,43 @@ internal sealed interface ThreadState {
     ThreadState
 
   data object Sent : ThreadState
+
+  /** The recording was sent or deleted meanwhile, on another screen. */
+  data object Gone : ThreadState
 }
 
-/** Shows one thread in short, and sends what the user says to it. */
+/**
+ * Shows one thread in short, and sends what the user says to it. [unsent] is a reply that did not
+ * get to its end on an earlier screen. One that may have arrived is sent again at once if the user
+ * [asksToSend].
+ */
 internal class ThreadModel(
   application: Application,
   private val environmentId: String,
-  private val threadId: String
+  private val threadId: String,
+  unsent: File? = null,
+  asksToSend: Boolean = true
 ) : AndroidViewModel(application) {
   var state by mutableStateOf<ThreadState>(ThreadState.Loading)
     private set
   private val pairings = Pairings(application)
   val hearing = Hearing(pairings, environmentId)
   private val main = Handler(Looper.getMainLooper())
+
+  init {
+    unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
+  }
+
+  private fun resume(recording: File, asksToSend: Boolean) {
+    val sent = ReplyTo.of(recording)?.sent
+    if (sent == null) {
+      hearing.hear(asked = "", recording)
+      return
+    }
+    val message = FollowUp(sent, recording)
+    state = ThreadState.Unsure(message, R.string.approval_unconfirmed, isUnsent = false)
+    if (asksToSend) send(message)
+  }
 
   /** Shows what is known already until the new is there. */
   fun load() {
@@ -79,17 +103,27 @@ internal class ThreadModel(
     if (unsure.isUnsent) sendUnlessHeld(unsure.message) else send(unsure.message)
 
   /** Whatever the agent waits for. */
-  fun send(message: FollowUp) = work { deliver(message) }
+  fun send(message: FollowUp) = work(message, ::deliver)
 
-  private fun sendUnlessHeld(message: FollowUp) = work { holdFor(message) ?: deliver(message) }
+  private fun sendUnlessHeld(message: FollowUp) = work(message) { holdFor(it) ?: deliver(it) }
 
-  /** A second tap can come before the screen has changed. */
-  private fun work(action: () -> ThreadState) {
+  /** A second tap can come before the screen has changed, and another screen can send the same. */
+  private fun work(message: FollowUp, action: (FollowUp) -> ThreadState) {
     if (state == ThreadState.Sending || state == ThreadState.Sent) return
+    val recording = message.recording
+    if (!SendModel.claim(recording)) {
+      state = ThreadState.Unsure(message, R.string.send_elsewhere, isUnsent = true)
+      return
+    }
     state = ThreadState.Sending
     thread {
-      val next = action()
-      main.post { state = next }
+      // One that may have arrived goes first, because the environment knows only its own IDs.
+      val sent = ReplyTo.of(recording)?.sent?.let { FollowUp(it, recording) }
+      val next = if (recording.exists()) action(sent ?: message) else ThreadState.Gone
+      main.post {
+        SendModel.release(recording)
+        state = next
+      }
     }
   }
 
@@ -106,13 +140,19 @@ internal class ThreadModel(
     attempt({
       ThreadState.Unsure(message, it ?: R.string.approval_unconfirmed, isUnsent = false)
     }) {
+      val replyTo = ReplyTo.of(message.recording)
       try {
-        message.send(pairings.client(environmentId))
+        val client = pairings.client(environmentId)
+        replyTo?.with(message.command)?.save(message.recording)
+        message.send(client)
         message.recording.delete()
+        ReplyTo.forget(message.recording)
         Notices(getApplication()).clearEnded(environmentId, threadId)
         FollowService.start(getApplication())
         ThreadState.Sent
       } catch (error: AnsweredException) {
+        // The environment can repeat its answer to the same message for good.
+        replyTo?.with(sent = null)?.save(message.recording)
         read(error.message)
       }
     }

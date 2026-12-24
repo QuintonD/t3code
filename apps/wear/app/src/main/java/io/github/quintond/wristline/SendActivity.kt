@@ -53,7 +53,11 @@ class SendActivity : ComponentActivity() {
         SendScreen(
           model,
           onDone = ::finish,
-          onPair = { startActivity(Intent(this, PairActivity::class.java)) }
+          onPair = { startActivity(Intent(this, PairActivity::class.java)) },
+          onReply = {
+            startActivity(ThreadActivity.intent(this, it, model.recording))
+            finish()
+          }
         )
       }
     }
@@ -75,7 +79,10 @@ class SendActivity : ComponentActivity() {
 
   /** Left open, it would lie below the next recording and look like that one's end. */
   private fun closeIfDone() {
-    val isDone = model.state == SendState.Started || model.state == SendState.Gone
+    val isDone = when (model.state) {
+      SendState.Started, SendState.Gone, SendState.Elsewhere -> true
+      else -> false
+    }
     val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }
@@ -89,12 +96,18 @@ class SendActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit) {
+private fun SendScreen(
+  model: SendModel,
+  onDone: () -> Unit,
+  onPair: () -> Unit,
+  onReply: (ReplyTo) -> Unit
+) {
   val state = model.state
   val isAside = state is SendState.PickEnvironment || state is SendState.PickProject ||
     state is SendState.Delete
-  BackHandler(enabled = isAside) { model.show(SendState.Choose()) }
+  BackHandler(enabled = isAside, onBack = model::goBack)
   when (state) {
+    is SendState.Reply -> Reply(model, state.to) { onReply(state.to) }
     is SendState.Choose -> key(state) {
       if (model.environments.isEmpty()) {
         Notice(R.string.pair_first, R.string.pair_a_computer, onPair)
@@ -109,18 +122,7 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       val projects = (model.offer as? Offer.Ready)?.projects?.list.orEmpty()
       Picker(R.string.project, projects, Project::title, model::choose)
     }
-    SendState.Delete -> ScrollingColumn {
-      Announced(stringResource(R.string.delete_question))
-      Button(
-        onClick = {
-          model.delete()
-          onDone()
-        }
-      ) { Text(stringResource(R.string.delete)) }
-      FilledTonalButton(onClick = { model.show(SendState.Choose()) }) {
-        Text(stringResource(R.string.cancel))
-      }
-    }
+    SendState.Delete -> DeleteQuestion(model, onDone)
     is SendState.Working -> {
       KeepAwake()
       ScrollingColumn { Announced(stringResource(state.step)) }
@@ -132,6 +134,7 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
     }
     SendState.Started -> Done(R.string.send_started, model.recording, onDone) { FollowButton() }
+    SendState.Elsewhere -> Notice(R.string.send_elsewhere, R.string.done, onDone)
     SendState.Gone -> Done(R.string.send_gone, model.recording, onDone)
   }
 }
@@ -147,6 +150,40 @@ private fun Done(
   Detail(recordedAt(recording))
   Button(onClick = onDone) { Text(stringResource(R.string.done)) }
   more()
+}
+
+@Composable
+private fun Reply(model: SendModel, to: ReplyTo, onReply: () -> Unit) =
+  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+    Text(to.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    placeOf(LocalContext.current, to.environmentId, to.project)?.let { Detail(it) }
+    if (to.sent != null) Announced(stringResource(R.string.reply_unconfirmed))
+    Button(onClick = onReply, modifier = Modifier.fillMaxWidth()) { Centred(R.string.send_reply) }
+    Detail(recordedAt(model.recording))
+    FilledTonalButton(onClick = model::useForThread, modifier = Modifier.fillMaxWidth()) {
+      Centred(R.string.start_thread_instead)
+    }
+    DeleteRecording(model)
+  }
+
+@Composable
+private fun DeleteQuestion(model: SendModel, onDone: () -> Unit) = ScrollingColumn {
+  Announced(stringResource(R.string.delete_question))
+  Button(
+    onClick = {
+      model.delete()
+      // Unless it now says why it could not.
+      if (model.state == SendState.Delete) onDone()
+    }
+  ) { Text(stringResource(R.string.delete)) }
+  FilledTonalButton(onClick = model::goBack) { Text(stringResource(R.string.cancel)) }
+}
+
+@Composable
+private fun DeleteRecording(model: SendModel) {
+  FilledTonalButton(onClick = { model.show(SendState.Delete) }) {
+    Text(stringResource(R.string.delete_recording), textAlign = TextAlign.Center)
+  }
 }
 
 /** Tight, so that the smallest round screen shows both choices and the button without scrolling. */
@@ -170,9 +207,7 @@ private fun Choose(model: SendModel, problem: Int?) = ScrollingColumn(edge = 26.
     is Offer.Ready -> Ready(model, offer.projects)
   }
   Detail(recordedAt(model.recording))
-  FilledTonalButton(onClick = { model.show(SendState.Delete) }) {
-    Text(stringResource(R.string.delete_recording), textAlign = TextAlign.Center)
-  }
+  DeleteRecording(model)
 }
 
 @Composable

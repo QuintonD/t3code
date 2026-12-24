@@ -17,7 +17,9 @@ private const val RETRY_MILLIS = 5_000L
 internal class HomeModel(application: Application) : AndroidViewModel(application) {
   var paired by mutableStateOf(emptyList<Pairing>())
     private set
-  var unsent by mutableStateOf(emptyList<File>())
+
+  /** Recordings, each with the thread it replies to, if any. */
+  var unsent by mutableStateOf(emptyList<Pair<File, ReplyTo?>>())
     private set
 
   private var answers by mutableStateOf(emptyMap<String, Reply>())
@@ -47,7 +49,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   fun open() {
     close()
     paired = pairings.all()
-    unsent = SendModel.unsent(getApplication())
+    unsent = SendModel.unsent(getApplication()).map { it to ReplyTo.of(it) }
     links = paired.map { Link(it.environmentId) }.onEach(Link::follow)
   }
 

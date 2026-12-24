@@ -18,7 +18,8 @@ needs a speech model.
 elsewhere is not answered again. What is too long to read on a watch can only be declined there.
 
 Below them are the threads that work. Open one to read what its agent said last, and **Reply** to
-say something to it: you see the words before they are sent. The notification that an agent is done
+say something to it: you see the words before they are sent. A reply that did not get that far waits
+in **Wristline** as **Send reply** and still goes to its thread. The notification that an agent is done
 opens the same.
 
 Choose **Alert me** there, start a thread or reply to one, and it tells you when an agent needs you

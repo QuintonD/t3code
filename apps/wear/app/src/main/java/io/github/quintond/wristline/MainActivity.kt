@@ -85,12 +85,17 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
     Button(onClick = { onOpen(Intent(context, DictateActivity::class.java)) }) {
       Text(stringResource(R.string.dictate))
     }
-    for (recording in model.unsent) {
+    for ((recording, replyTo) in model.unsent) {
       FilledTonalButton(onClick = { onOpen(SendActivity.intent(context, recording)) }) {
         Column {
-          Text(stringResource(R.string.send_recording))
-          if (model.unsent.size > 1) {
-            Text(recordedAt(recording), style = MaterialTheme.typography.labelSmall)
+          Text(stringResource(replyTo?.let { R.string.send_reply } ?: R.string.send_recording))
+          if (replyTo != null || model.unsent.size > 1) {
+            Text(
+              replyTo?.title ?: recordedAt(recording),
+              overflow = TextOverflow.Ellipsis,
+              maxLines = 1,
+              style = MaterialTheme.typography.labelSmall
+            )
           }
         }
       }
