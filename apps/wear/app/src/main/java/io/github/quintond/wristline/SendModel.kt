@@ -93,7 +93,8 @@ internal class SendModel private constructor(application: Application, val recor
     (environments.find { it.environmentId == last } ?: environments.firstOrNull())?.let(::choose)
   }
 
-  fun choose(chosen: Pairing) {
+  /** With [asksProject] the project is asked for next, once the projects are known. */
+  fun choose(chosen: Pairing, asksProject: Boolean = false) {
     environment = chosen
     project = null
     offer = Offer.Loading
@@ -102,7 +103,12 @@ internal class SendModel private constructor(application: Application, val recor
       val answer = attempt({ Offer.Failed(it ?: R.string.send_unreachable) }) {
         Offer.Ready(Projects.of(pairings.client(chosen.environmentId)))
       }
-      main.post { if (environment === chosen && offer == Offer.Loading) receive(chosen, answer) }
+      main.post {
+        if (environment !== chosen || offer != Offer.Loading) return@post
+        receive(chosen, answer)
+        val several = (answer as? Offer.Ready)?.projects?.list.orEmpty().size > 1
+        if (asksProject && several && state is SendState.Choose) show(SendState.PickProject)
+      }
     }
   }
 

@@ -102,8 +102,9 @@ private fun SendScreen(model: SendModel, onDone: () -> Unit, onPair: () -> Unit)
         Choose(model, state.problem)
       }
     }
-    SendState.PickEnvironment ->
-      Picker(R.string.environment, model.environments, model::nameOf, model::choose)
+    SendState.PickEnvironment -> Picker(R.string.environment, model.environments, model::nameOf) {
+      model.choose(it, asksProject = true)
+    }
     SendState.PickProject -> {
       val projects = (model.offer as? Offer.Ready)?.projects?.list.orEmpty()
       Picker(R.string.project, projects, Project::title, model::choose)
