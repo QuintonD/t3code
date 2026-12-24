@@ -84,6 +84,10 @@ private fun HomeScreen(
 @Composable
 private fun WaitingThreads(model: HomeModel, onOpen: (Waiting) -> Unit) {
   for (waiting in model.waiting) {
+    if (waiting.isElsewhere) {
+      Detail("${waiting.title}: ${stringResource(R.string.approval_elsewhere)}")
+      continue
+    }
     val status = if (waiting.isQuestion) R.string.has_question else R.string.needs_approval
     FilledTonalButton(onClick = { onOpen(waiting) }, modifier = Modifier.fillMaxWidth()) {
       Column {

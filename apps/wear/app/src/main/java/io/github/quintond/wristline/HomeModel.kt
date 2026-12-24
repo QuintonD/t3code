@@ -22,7 +22,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   private var asked = emptySet<String>()
   val waiting
     get() = paired.flatMap { answers[it.environmentId]?.waiting.orEmpty() }
-      .filterNot(Waiting::isElsewhere)
+      .sortedBy(Waiting::isElsewhere)
 
   /** Whether an agent may need the user soon. */
   val isActive get() = answers.values.any { it.isActive }
