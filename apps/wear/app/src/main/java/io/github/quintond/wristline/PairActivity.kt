@@ -19,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -49,7 +51,10 @@ import java.net.UnknownHostException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
 import okhttp3.HttpUrl
+
+private const val SLOW_MILLIS = 5_000L
 
 class PairActivity : ComponentActivity() {
   private val model by viewModels<PairModel>()
@@ -185,7 +190,7 @@ internal class PairModel(application: Application, private val saved: SavedState
 private fun PairScreen(model: PairModel, onDone: () -> Unit) {
   when (val state = model.state) {
     is PairState.Form -> key(state) { Form(model, state.problem) }
-    PairState.Working -> ScrollingColumn { Announced(stringResource(R.string.pair_working)) }
+    PairState.Working -> Working()
     is PairState.Moved -> ScrollingColumn {
       Announced(stringResource(R.string.pair_moved))
       Announced(
@@ -204,6 +209,20 @@ private fun PairScreen(model: PairModel, onDone: () -> Unit) {
   }
 }
 
+/** An address that nobody answers at takes half a minute, which looks like a screen that hangs. */
+@Composable
+private fun Working() {
+  var isSlow by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    delay(SLOW_MILLIS)
+    isSlow = true
+  }
+  ScrollingColumn {
+    Announced(stringResource(R.string.pair_working))
+    if (isSlow) Announced(stringResource(R.string.pair_slow), MaterialTheme.typography.bodySmall)
+  }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Form(model: PairModel, @StringRes problem: Int?) {
@@ -212,6 +231,9 @@ private fun Form(model: PairModel, @StringRes problem: Int?) {
   BackHandler(enabled = WindowInsets.isImeVisible) { keyboard?.hide() }
   ScrollingColumn {
     Announced(stringResource(problem ?: R.string.pair_a_computer))
+    if (problem == R.string.pair_no_such_name || problem == R.string.pair_not_found) {
+      Detail(stringResource(R.string.pair_private))
+    }
     Field(
       R.string.pair_link,
       model.link,
