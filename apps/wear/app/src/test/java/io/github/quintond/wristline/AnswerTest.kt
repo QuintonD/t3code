@@ -13,6 +13,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -25,6 +26,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 private const val PROMPT = "pnpm db:migrate"
+private const val NAME = """{"id": "name", "question": "Which name?", "options": []}"""
 
 /** What may never go wrong: an approval that nobody gave, and words that are lost or sent twice. */
 @RunWith(RobolectricTestRunner::class)
@@ -64,9 +66,10 @@ class AnswerTest {
     assertEquals("decline", environment.commands.first().getString("decision"))
   }
 
+  /** The next request must not take its place either, under a finger that is about to tap. */
   @Test fun anAnswerThatComesTooLateIsNotCalledDone() {
     val model = opened()
-    environment.isPending = false
+    environment.requestId = "next"
     model.send(Answer(model.shown(), approves = true))
     await { model.state != AskState.Sending }
 
@@ -97,7 +100,7 @@ class AnswerTest {
 
   /** On two screens, neither of which knows of the other. */
   @Test fun aSecondAnswerSaysWhetherItIsTheOneThatCounted() {
-    environment.question = """{"id": "name", "question": "Which name?", "options": []}"""
+    environment.question = NAME
     val screens = List(3) { AskModel(app, subject) }
     await { screens.all { it.state is AskState.Open } }
     val (first, same, other) = screens
@@ -200,9 +203,7 @@ class AnswerTest {
   }
 
   @Test fun aRecordingStaysUntilItsThreadIsConfirmed() {
-    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
-    recording.parentFile!!.mkdirs()
-    recording.writeBytes(ByteArray(32_000) { 1 })
+    val recording = recorded()
     val first = SendModel.of(app, recording)
     await { first.project != null }
     environment.losesAnswers = true
@@ -221,10 +222,7 @@ class AnswerTest {
   }
 
   @Test fun aReplyThatOutlivesItsScreenReachesItsThreadOnce() {
-    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
-    recording.parentFile!!.mkdirs()
-    recording.writeBytes(ByteArray(32_000) { 1 })
-    ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null).save(recording)
+    val recording = recorded(replyTo())
     environment.losesAnswers = true
     val first = ThreadModel(app, ENVIRONMENT, THREAD)
     first.send(FollowUp(THREAD, "Use the other table", recording))
@@ -243,17 +241,13 @@ class AnswerTest {
   }
 
   @Test fun aSpokenAnswerThatOutlivesItsScreenArrivesOnce() {
-    environment.question = """{"id": "name", "question": "Which name?", "options": []}"""
-    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
-    recording.parentFile!!.mkdirs()
-    recording.writeBytes(ByteArray(32_000) { 1 })
-    val replyTo = ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null, "$REQUEST name")
-    replyTo.save(recording)
+    environment.question = NAME
+    val replyTo = replyTo("$REQUEST name")
+    val recording = recorded(replyTo)
     val first = AskModel(app, subject)
     await { first.state is AskState.Open }
     environment.losesAnswers = true
-    val questions = (first.state as AskState.Open).ask as Questions
-    first.send(Answer(questions, listOf(Given("Red", recording))))
+    first.answer("Red", recording)
     await { first.state is AskState.Unsure }
 
     environment.losesAnswers = false
@@ -264,6 +258,85 @@ class AnswerTest {
     assertEquals(1, environment.commands.map { "$it" }.toSet().size)
     val answers = environment.commands.first().getJSONObject("answers")
     assertEquals("Red", answers.getString("name"))
+  }
+
+  @Test fun whatWasSaidIsOfferedOnlyToItsOwnQuestion() {
+    environment.question = NAME
+    val other = keptFor("$REQUEST colour")
+    await { other.state is AskState.Open }
+    assertNull(other.hearing.spoken)
+
+    val earlier = keptFor("earlier name")
+    await { earlier.state !is AskState.Loading }
+    assertTrue(earlier.state is AskState.Closed)
+    assertNull(earlier.hearing.spoken)
+
+    val own = keptFor("$REQUEST name")
+    await { own.hearing.spoken?.words != null }
+    assertEquals("$REQUEST name", own.hearing.spoken!!.asked)
+    assertTrue(environment.commands.isEmpty())
+  }
+
+  /** Android can do so hours later, when the words may no longer be wanted. */
+  @Test fun aRebuiltScreenDoesNotSendByItself() {
+    environment.question = NAME
+    val answer = replyTo("$REQUEST name").with(
+      JSONObject()
+        .put("type", "runtime-request.respond")
+        .put("requestId", REQUEST)
+        .put("answers", JSONObject().put("name", "Red"))
+    )
+    val asking = AskActivity.intent(app, answer, answer.asked!!, recorded(answer))
+    assertTrue(modelOf(screen(asking).setup(Bundle())).state is AskState.Unsure)
+
+    val file = recorded()
+    val reply = replyTo().with(FollowUp(THREAD, "Use the other table", file).command)
+    reply.save(file)
+    val replying = Robolectric.buildActivity(
+      ThreadActivity::class.java,
+      ThreadActivity.intent(app, reply, file)
+    ).setup(Bundle())
+    val model = ViewModelProvider(replying.get())[ThreadModel::class.java]
+    assertTrue(model.state is ThreadState.Unsure)
+  }
+
+  /** One can lie below home while the user opens the recording from there. */
+  @Test fun onlyOneScreenAtATimeSendsARecording() {
+    environment.question = NAME
+    val recording = recorded(replyTo("$REQUEST name"))
+    val (first, second) = List(2) { AskModel(app, subject) }
+    await { first.state is AskState.Open && second.state is AskState.Open }
+    val reply = ThreadModel(app, ENVIRONMENT, THREAD)
+    val start = SendModel.of(app, recording)
+
+    first.answer("Red", recording)
+    second.answer("Blue", recording)
+    reply.send(FollowUp(THREAD, "Blue", recording))
+    start.useForThread()
+    assertEquals(AskState.Sending, first.state)
+    assertEquals(R.string.send_elsewhere, (second.state as AskState.Unsure).problem)
+    assertEquals(R.string.send_elsewhere, (reply.state as ThreadState.Unsure).problem)
+    assertEquals(SendState.Elsewhere, start.state)
+
+    await { first.state is AskState.Answered }
+    assertEquals("Red", environment.commands.single().getJSONObject("answers").getString("name"))
+  }
+
+  private fun recorded(replyTo: ReplyTo? = null): File {
+    val recording = File(app.filesDir, "recordings/1766000000000.pcm")
+    recording.parentFile!!.mkdirs()
+    recording.writeBytes(ByteArray(32_000) { 1 })
+    replyTo?.save(recording)
+    return recording
+  }
+
+  private fun replyTo(asked: String? = null) =
+    ReplyTo(ENVIRONMENT, THREAD, title = "Migrate", project = null, asked)
+
+  /** Opened from home with a recording that answers the question [asked]. */
+  private fun keptFor(asked: String): AskModel {
+    val unsent = Unsent(asked, recorded(replyTo(asked)), asksToSend = true)
+    return AskModel(app, subject, Questions.requestOf(asked), unsent = unsent)
   }
 
   private fun asking(tapped: Tapped? = null) =
@@ -282,8 +355,8 @@ class AnswerTest {
   private fun modelOf(screen: ActivityController<AskActivity>) =
     ViewModelProvider(screen.get())[AskModel::class.java]
 
-  private fun AskModel.answer(text: String) =
-    send(Answer((state as AskState.Open).ask as Questions, listOf(Given(text))))
+  private fun AskModel.answer(text: String, recording: File? = null) =
+    send(Answer((state as AskState.Open).ask as Questions, listOf(Given(text, recording))))
 
   private fun AskModel.shown() = (state as AskState.Open).ask as Approval
 
