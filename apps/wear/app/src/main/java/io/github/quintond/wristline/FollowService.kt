@@ -84,13 +84,17 @@ class FollowService : Service() {
     if (intent?.action == STOP) {
       stopSelf()
     } else {
-      follow(intent?.getStringExtra(ENVIRONMENT), intent?.getStringExtra(THREAD))
+      follow(
+        intent?.getStringExtra(ENVIRONMENT),
+        intent?.getStringExtra(THREAD),
+        intent?.getLongExtra(SEQUENCE, 0) ?: 0
+      )
     }
     return START_STICKY
   }
 
   /** The agent of [threadId] may end before the first look at its environment. */
-  private fun follow(environmentId: String?, threadId: String?) {
+  private fun follow(environmentId: String?, threadId: String?, sequence: Long) {
     startedAt = elapsedRealtime()
     said = null
     try {
@@ -104,7 +108,7 @@ class FollowService : Service() {
     notices.clearStopped()
     for (pairing in Pairings(this).all()) {
       val link = links.getOrPut(pairing.environmentId) { Link(pairing) }
-      link.renew(threadId.takeIf { link.environmentId == environmentId })
+      link.renew(threadId.takeIf { link.environmentId == environmentId }, sequence)
       link.connect()
     }
     check()
@@ -209,10 +213,13 @@ class FollowService : Service() {
     /** The alerts that lack what is asked, because it could not be read, by thread. */
     private val unread = HashMap<String, Waiting>()
 
-    /** Threads that the user started here, until their agent was seen at work or done. */
-    private val started = HashSet<String>()
+    /**
+     * Threads that the user wrote to here, until their agent was seen at work or done,
+     * each with the change that did it: before that they still show how an earlier run ended.
+     */
+    private val started = HashMap<String, Long>()
 
-    /** Threads whose end was told. */
+    /** The runs whose end was told. */
     private val told = HashSet<String>()
 
     /** What was long there at the first look: no news, and no reason to stay connected. */
@@ -246,8 +253,8 @@ class FollowService : Service() {
     /** A single lost connection is normal, and is back before it matters. */
     val isLost get() = !isUp && elapsedRealtime() - heardAt > SILENCE
 
-    /** The user wants alerts from now on, and may have started [threadId]. */
-    fun renew(threadId: String?) {
+    /** The user wants alerts from now on, and may have written to [threadId]. */
+    fun renew(threadId: String?, sequence: Long) {
       liveAt = elapsedRealtime()
       askedAt = liveAt
       if (isAway) {
@@ -256,17 +263,17 @@ class FollowService : Service() {
         failures = 0
         notices.clearAway(name)
       }
-      thread { expect(threadId) }
+      thread { expect(threadId, sequence) }
     }
 
     /** The agent of [threadId] may have ended before this service was told of it. */
     @Synchronized
-    private fun expect(threadId: String?) {
+    private fun expect(threadId: String?, sequence: Long) {
       if (isClosed) return
-      if (threadId != null && threadId !in told) started += threadId
+      if (threadId != null) started[threadId] = sequence
       if (isUp) heard?.let(::look)
       // Until it answers, nobody knows whether the thread still works.
-      if (!isUp && threadId != null && threadId in started) isLive = true
+      if (!isUp && threadId != null) isLive = true
     }
 
     /** Does now what waits for a later check. */
@@ -431,12 +438,15 @@ class FollowService : Service() {
           synchronized(notices) { if (!isClosed) notices.show(next, read?.ask) }
         }
       }
-      for (ended in shell.ended(busy + started)) {
+      val expected = started.filter { (id, sequence) -> shell.knows(id, sequence) }.keys
+      for (ended in shell.ended(busy + expected)) {
         started -= ended.threadId
-        told += ended.threadId
-        awake { notices.show(ended, wordsOf(ended)) }
+        val isNew = told.add("${ended.threadId}/${ended.runId}")
+        if (isNew || ended.threadId in busy) awake { notices.show(ended, wordsOf(ended)) }
       }
       started -= works
+      // What is shown of an earlier run is no longer true.
+      for (threadId in works - busy) notices.clearEnded(environmentId, threadId)
       busy = works
     }
 
@@ -463,15 +473,21 @@ class FollowService : Service() {
     internal const val STOP = "stop"
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
+    private const val SEQUENCE = "sequence"
 
     internal var isRunning by mutableStateOf(false)
       private set
 
     /**
      * Does nothing without the permission to notify, which only a screen can ask for. [threadId]
-     * is a thread that was just started.
+     * is a thread that was just started or, with the change [sequence], replied to.
      */
-    fun start(context: Context, environmentId: String? = null, threadId: String? = null) {
+    fun start(
+      context: Context,
+      environmentId: String? = null,
+      threadId: String? = null,
+      sequence: Long = 0
+    ) {
       if (!Notices.allowed(context) || Pairings(context).all().isEmpty()) return
       try {
         ContextCompat.startForegroundService(
@@ -479,6 +495,7 @@ class FollowService : Service() {
           Intent(context, FollowService::class.java)
             .putExtra(ENVIRONMENT, environmentId)
             .putExtra(THREAD, threadId)
+            .putExtra(SEQUENCE, sequence)
         )
       } catch (_: IllegalStateException) {
         // The user left the app before the thread had started.

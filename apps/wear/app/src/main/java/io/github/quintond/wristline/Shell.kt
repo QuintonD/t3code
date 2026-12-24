@@ -59,6 +59,9 @@ internal data class Ended(
 /** What an environment tells of its threads: a [snapshot], and then each change to it. */
 internal class Shell(private val environmentId: String, snapshot: JSONObject) {
   val sequence = snapshot.optLong("snapshotSequence")
+
+  /** The numbers of the last changes, by thread. Those of two threads can come out of order. */
+  private val changes = HashMap<String, Long>()
   private val projects = snapshot.optJSONArray("projects").objects()
     .associateTo(HashMap()) { it.getString("id") to it.text("title") }
   private val threads = snapshot.getJSONArray("threads").objects()
@@ -70,11 +73,13 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         val thread = change.getJSONObject("thread")
         val id = thread.getString("id")
         if (change.text("location") == "active") threads[id] = thread else threads.remove(id)
+        changes[id] = change.optLong("sequence")
       }
       "thread.patched" -> {
         val patch = change.getJSONObject("patch")
         val thread = threads[change.getString("threadId")]
         patch.keys().forEach { thread?.put(it, patch.get(it)) }
+        changes[change.getString("threadId")] = change.optLong("sequence")
       }
       "thread.removed" -> threads.remove(change.getString("threadId"))
       "project.updated" -> change.getJSONObject("project").let {
@@ -84,6 +89,10 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
       // Snapshots here only repeat the projects, with an empty list of threads.
     }
   }
+
+  /** Whether this shows [threadId] as it was after the change [sequence] to it, or later. */
+  fun knows(threadId: String, sequence: Long) =
+    sequence <= maxOf(this.sequence, changes[threadId] ?: 0)
 
   /** The threads that wait for the user, longest waiting first. */
   fun waiting(): List<Waiting> = threads.values

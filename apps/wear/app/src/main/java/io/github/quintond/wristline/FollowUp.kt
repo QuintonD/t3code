@@ -26,8 +26,9 @@ internal class FollowUp(val command: JSONObject, val recording: File) {
 
   val words: String get() = command.getString("text")
 
-  /** Blocks its thread. */
-  fun send(client: EnvironmentClient) {
-    client.request("orchestration.dispatchCommand", command)
+  /** Returns the number of the change that it made, see [Shell.knows]. Blocks its thread. */
+  fun send(client: EnvironmentClient): Long {
+    val done = client.request("orchestration.dispatchCommand", command) as? JSONObject
+    return done?.optLong("sequence") ?: 0
   }
 }

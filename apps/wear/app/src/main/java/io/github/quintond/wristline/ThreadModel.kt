@@ -144,11 +144,10 @@ internal class ThreadModel(
       try {
         val client = pairings.client(environmentId)
         replyTo?.with(message.command)?.save(message.recording)
-        message.send(client)
+        val sequence = message.send(client)
         message.recording.delete()
         ReplyTo.forget(message.recording)
-        Notices(getApplication()).clearEnded(environmentId, threadId)
-        FollowService.start(getApplication())
+        FollowService.start(getApplication(), environmentId, threadId, sequence)
         ThreadState.Sent
       } catch (error: AnsweredException) {
         // The environment can repeat its answer to the same message for good.
