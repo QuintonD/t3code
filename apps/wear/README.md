@@ -44,6 +44,7 @@ Needs JDK 21 and Android SDK 36.
 
     ./gradlew :app:installRelease   # fast start; measure this one
     ./gradlew :app:installDebug     # readable with `adb shell run-as`
+    ./gradlew :app:testDebugUnitTest
 
 Time from launch to the first captured audio is the `Fully drawn` line in
 `adb logcat -s ActivityTaskManager`.

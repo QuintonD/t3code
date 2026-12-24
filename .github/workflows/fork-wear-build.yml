@@ -37,9 +37,9 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Build and lint
+      - name: Build, lint and test
         working-directory: apps/wear
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
 
   kotlin-lint:
     name: ktlint and detekt
