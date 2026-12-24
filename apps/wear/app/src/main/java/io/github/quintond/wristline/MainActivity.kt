@@ -150,7 +150,8 @@ private fun ThreadButton(
         listOfNotNull(stringResource(status), computer, project).joinToString(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         overflow = TextOverflow.Ellipsis,
-        maxLines = if (computer == null) 1 else 2,
+        // Addresses are long, and those of two computers can start alike.
+        maxLines = if (computer == null) 1 else 3,
         style = MaterialTheme.typography.labelSmall
       )
     }

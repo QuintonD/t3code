@@ -67,9 +67,8 @@ class AskActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     isNew = savedInstanceState == null
-    val environmentId = intent.getStringExtra(ENVIRONMENT)!!
-    val computer = Names(this).of(environmentId, Pairings(this).all())
-    val about = listOfNotNull(intent.getStringExtra(TITLE)!!, computer).joinToString("\n")
+    val place = placeOf(this, intent.getStringExtra(ENVIRONMENT)!!, intent.getStringExtra(PROJECT))
+    val about = listOfNotNull(intent.getStringExtra(TITLE)!!, place).joinToString("\n")
     // Now, because the content can wait until the watch is unlocked, and a tap before that is void.
     val model = model
     setContent {
