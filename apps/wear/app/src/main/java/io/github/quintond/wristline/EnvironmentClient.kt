@@ -2,6 +2,7 @@ package io.github.quintond.wristline
 
 import io.github.quintond.wristline.RefusedException.Reason
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -158,7 +159,7 @@ internal class EnvironmentClient(
    */
   @Synchronized
   fun transcribe(recording: File): String = signedIn { environment ->
-    require(recording.exists()) { "There is no recording to send." }
+    if (!recording.exists()) throw FileNotFoundException("There is no recording to send.")
     val upload = SpeechUpload(recording)
     if (upload.audioBytes == 0L) return@signedIn ""
     if (environment.optJSONObject("capabilities")?.optBoolean("voicePcm16") != true) {

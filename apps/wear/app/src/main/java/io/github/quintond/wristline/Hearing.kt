@@ -39,7 +39,11 @@ internal class Hearing(private val pairings: Pairings, private val environmentId
     val heard = Spoken(asked, recording)
     spoken = heard
     thread {
-      val next = attempt({ Spoken(asked, recording, problem = it ?: R.string.send_unfinished) }) {
+      val next = attempt({
+        // Home can have sent or deleted it meanwhile.
+        val other = if (recording.exists()) R.string.send_unfinished else R.string.send_gone
+        Spoken(asked, recording, problem = it ?: other)
+      }) {
         val words = pairings.client(environmentId).transcribe(recording).trim()
         if (words.isEmpty()) {
           Spoken(asked, recording, problem = R.string.send_no_words)
@@ -78,8 +82,10 @@ internal fun SpokenWords(
   ScrollingColumn {
     if (spoken.problem != null) {
       Announced(stringResource(spoken.problem))
-      Button(onClick = { hearing.hear(spoken.asked, spoken.recording) }) {
-        Text(stringResource(R.string.try_again))
+      if (spoken.problem != R.string.send_gone) {
+        Button(onClick = { hearing.hear(spoken.asked, spoken.recording) }) {
+          Text(stringResource(R.string.try_again))
+        }
       }
     } else if (spoken.words != null) {
       Detail(about)
