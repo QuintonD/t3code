@@ -29,8 +29,8 @@ internal sealed interface AskState {
 
   class Answered(@StringRes val done: Int) : AskState
 
-  /** Answered or ended elsewhere. */
-  data object Closed : AskState
+  /** Answered or ended. With [isRefusal] the user had answered it here, and that was not applied. */
+  class Closed(val isRefusal: Boolean) : AskState
 }
 
 /** A decision on a request that a notification showed with this [text], which was all of it. */
@@ -96,7 +96,7 @@ internal class AskModel(
       } else {
         open.find { it.requestId == requestId }
       }
-      ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed
+      ask?.let { AskState.Open(it, refusal) } ?: AskState.Closed(isRefusal = requestId != null)
     }
 
   /** [requestId] is the one it is about, or nothing if about whatever the thread waits for. */
@@ -110,7 +110,7 @@ internal class AskModel(
 
   private fun settle(next: AskState, requestId: String?) {
     state = next
-    if (next !is AskState.Answered && next != AskState.Closed) return
+    if (next !is AskState.Answered && next !is AskState.Closed) return
     Notices(getApplication()).clear(environmentId, threadId, requestId)
   }
 }

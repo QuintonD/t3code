@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.wear.compose.material3.Button
@@ -26,6 +29,8 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import java.io.File
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** Shows what an agent waits for, and takes the answer. */
 class AskActivity : ComponentActivity() {
@@ -64,6 +69,23 @@ class AskActivity : ComponentActivity() {
         )
       }
     }
+    lifecycleScope.launch { snapshotFlow { model.state }.drop(1).collect { closeIfDone() } }
+  }
+
+  override fun onStop() {
+    super.onStop()
+    closeIfDone()
+  }
+
+  /**
+   * Left open, it would lie in front of home and hide the next request. A refusal stays until the
+   * user dismisses it, because they may think that their answer counted.
+   */
+  private fun closeIfDone() {
+    val state = model.state
+    val isDone = state is AskState.Answered || (state is AskState.Closed && !state.isRefusal)
+    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
   /**
@@ -116,7 +138,10 @@ private fun AskScreen(
 ) {
   when (val state = model.state) {
     AskState.Loading -> ScrollingColumn { Announced(stringResource(R.string.loading)) }
-    AskState.Sending -> ScrollingColumn { Announced(stringResource(R.string.sending)) }
+    AskState.Sending -> {
+      KeepAwake()
+      ScrollingColumn { Announced(stringResource(R.string.sending)) }
+    }
     is AskState.Failed -> Notice(state.problem, R.string.try_again, model::load)
     is AskState.Open -> key(state) {
       when (val ask = state.ask) {
@@ -128,7 +153,7 @@ private fun AskScreen(
       Notice(state.problem, R.string.try_again) { model.send(state.answer) }
     is AskState.Answered ->
       Notice(state.done, R.string.done, onDone)
-    AskState.Closed -> Notice(R.string.approval_closed, R.string.done, onDone)
+    is AskState.Closed -> Notice(R.string.approval_closed, R.string.done, onDone)
   }
 }
 
