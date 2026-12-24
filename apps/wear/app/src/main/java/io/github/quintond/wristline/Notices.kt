@@ -120,18 +120,18 @@ internal class Notices(private val context: Context) {
     manager.notify(tag(ended.environmentId, ended.threadId), ENDED, notice.build())
   }
 
-  /** The user has not seen yet what became of a request that they answered too late. */
-  fun showTooLate(subject: NamedThread, @StringRes text: Int) {
+  /** The user has not seen yet what became of the request [requestId], which they answered too late. */
+  fun showTooLate(subject: NamedThread, requestId: String, @StringRes text: Int) {
     val notice = builder(Channel.ENDED, Intent(context, MainActivity::class.java))
       .setContentTitle(subject.title)
       .setSubText(placeOf(context, subject.environmentId, subject.project))
       .say(context.getString(text))
       .setAutoCancel(true)
-    manager.notify(tag(subject.environmentId, subject.threadId), TOO_LATE, notice.build())
+    manager.notify(tag(subject, requestId), TOO_LATE, notice.build())
   }
 
-  fun clearTooLate(subject: NamedThread) =
-    manager.cancel(tag(subject.environmentId, subject.threadId), TOO_LATE)
+  fun clearTooLate(subject: NamedThread, requestId: String) =
+    manager.cancel(tag(subject, requestId), TOO_LATE)
 
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
@@ -252,6 +252,10 @@ internal class Notices(private val context: Context) {
     )
 
   private fun tag(environmentId: String, threadId: String) = "$environmentId/$threadId"
+
+  /** One thread can have several such requests. */
+  private fun tag(subject: NamedThread, requestId: String) =
+    "${tag(subject.environmentId, subject.threadId)}/$requestId"
 
   private enum class Channel { WAITING, ENDED, FOLLOWING }
 

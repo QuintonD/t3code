@@ -107,7 +107,7 @@ class AskActivity : ComponentActivity() {
    */
   private fun closeIfDone() {
     val state = model.state
-    val isDone = state is AskState.Answered || (state is AskState.Closed && !state.isRefusal)
+    val isDone = state is AskState.Answered || (state is AskState.Closed && state.refusedId == null)
     val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }

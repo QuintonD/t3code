@@ -36,10 +36,10 @@ internal sealed interface AskState {
   class Answered(@StringRes val done: Int) : AskState
 
   /**
-   * Answered or ended, as [text] says. With [isRefusal] the user has just answered it, and nobody
-   * can say that this counted.
+   * Answered or ended, as [text] says. The user has just answered the request [refusedId], if any,
+   * and nobody can say that this counted.
    */
-  class Closed(@StringRes val text: Int, val isRefusal: Boolean) : AskState {
+  class Closed(@StringRes val text: Int, val refusedId: String? = null) : AskState {
     /** The user has closed the screen that said so. */
     var isRead = false
   }
@@ -124,11 +124,11 @@ internal class AskModel(
   /** The next alert can remove a screen that nobody has read, and the user would trust their answer. */
   private fun tellTooLate() {
     val closed = state as? AskState.Closed ?: return
-    if (!closed.isRefusal || closed.isRead) return
+    if (closed.refusedId == null || closed.isRead) return
     if (isOnScreen) {
-      notices.clearTooLate(subject)
+      notices.clearTooLate(subject, closed.refusedId)
     } else {
-      notices.showTooLate(subject, closed.text)
+      notices.showTooLate(subject, closed.refusedId, closed.text)
     }
   }
 
@@ -194,7 +194,7 @@ internal class AskModel(
         first.mark(isSent = true)
         first.send(client)
         first.forget()
-        outcome(first.verdict, answer.verdict)
+        outcome(answer.requestId, first.verdict, answer.verdict)
       } catch (error: AnsweredException) {
         first.mark(isSent = false)
         read(answer.requestId, error.message, answer.verdict)
@@ -204,11 +204,12 @@ internal class AskModel(
     }
 
   /** The user has just [given] something, and [counted] is what the environment took. */
-  private fun outcome(counted: Verdict, given: Verdict) = if (counted == given) {
-    AskState.Answered(counted.done)
-  } else {
-    AskState.Closed(counted.instead, isRefusal = true)
-  }
+  private fun outcome(requestId: String?, counted: Verdict, given: Verdict) =
+    if (counted == given) {
+      AskState.Answered(counted.done)
+    } else {
+      AskState.Closed(counted.instead, requestId)
+    }
 
   /**
    * After a refusal, only the request that was answered is of interest. The user has just [given]
@@ -232,8 +233,8 @@ internal class AskModel(
       when {
         ask != null -> AskState.Open(ask, refusal)
         given == null || known == null ->
-          AskState.Closed(R.string.approval_closed, isRefusal = given != null)
-        else -> outcome(known, given)
+          AskState.Closed(R.string.approval_closed, requestId.takeIf { given != null })
+        else -> outcome(requestId, known, given)
       }
     }
 

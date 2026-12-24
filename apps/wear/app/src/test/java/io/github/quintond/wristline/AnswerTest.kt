@@ -73,7 +73,7 @@ class AnswerTest {
     model.send(Answer(model.shown(), approves = true))
     await { model.state != AskState.Sending }
 
-    assertTrue((model.state as AskState.Closed).isRefusal)
+    assertEquals(REQUEST, (model.state as AskState.Closed).refusedId)
   }
 
   /** The alert stays when the first tap is not confirmed, and the user taps again. */
@@ -148,7 +148,7 @@ class AnswerTest {
     model.load()
     await { model.state != AskState.Loading }
 
-    assertTrue((model.state as AskState.Closed).isRefusal)
+    assertEquals(REQUEST, (model.state as AskState.Closed).refusedId)
     assertTrue(environment.commands.isEmpty())
   }
 
@@ -215,13 +215,16 @@ class AnswerTest {
   /** Android removes the screen of one alert when the user opens the next. */
   @Test fun aRefusalThatNobodyReadIsStillTold() {
     environment.isPending = false
-    val screen = screen(approving()).setup()
-    val model = modelOf(screen)
-    await { model.state is AskState.Closed }
-    screen.pause().stop().destroy()
+    for (requestId in listOf(REQUEST, "next")) {
+      val screen = screen(approving(requestId)).setup()
+      val model = modelOf(screen)
+      await { model.state is AskState.Closed }
+      screen.pause().stop().destroy()
+    }
 
     val notices = app.getSystemService(NotificationManager::class.java).activeNotifications
-    val extras = notices.single().notification.extras
+    assertEquals(2, notices.size)
+    val extras = notices.first().notification.extras
     assertEquals("Migrate", extras.getString(Notification.EXTRA_TITLE))
     assertEquals(app.getString(R.string.approval_closed), extras.getString(Notification.EXTRA_TEXT))
   }
@@ -430,8 +433,8 @@ class AnswerTest {
 
   private fun opened() = asking().also { model -> await { model.state is AskState.Open } }
 
-  private fun approving(): Intent {
-    val request = JSONObject().put("id", REQUEST).put("kind", "command")
+  private fun approving(requestId: String = REQUEST): Intent {
+    val request = JSONObject().put("id", requestId).put("kind", "command")
     val approval = Approval(THREAD, request, JSONObject().put("prompt", PROMPT))
     return AskActivity.intent(app, waiting(), approval, approves = true)
   }
