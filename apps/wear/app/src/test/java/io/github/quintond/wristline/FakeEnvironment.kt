@@ -53,6 +53,9 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
   /** What it asks in place of the approval. */
   @Volatile var question: String? = null
 
+  /** It then cannot tell what its thread waits for. */
+  @Volatile var hidesThreads = false
+
   /** It then does what it is asked, but the connection ends before it says so. */
   @Volatile var losesAnswers = false
 
@@ -72,7 +75,12 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
       "/api/projects" -> json("""{"projects": [$PROJECT]}""")
       "/api/voice/status" -> json("""{"supported": true, "state": "ready"}""")
       "/api/voice/transcribe" -> json("""{"text": "Fix the login page"}""")
-      "/api/orchestration/threads/$THREAD/bounded" -> json("""{"projection": ${thread()}}""")
+      "/api/orchestration/threads/$THREAD/bounded" ->
+        if (hidesThreads) {
+          MockResponse().setResponseCode(503)
+        } else {
+          json("""{"projection": ${thread()}}""")
+        }
       "/ws" -> MockResponse().withWebSocketUpgrade(Socket())
       else -> MockResponse().setResponseCode(404)
     }

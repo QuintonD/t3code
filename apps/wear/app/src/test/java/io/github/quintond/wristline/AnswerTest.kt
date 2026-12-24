@@ -138,6 +138,20 @@ class AnswerTest {
     assertTrue(environment.commands.isEmpty())
   }
 
+  /** The user still thinks of the one they tapped, and could approve the next by mistake. */
+  @Test fun tryingAgainStaysWithTheRequestThatWasTapped() {
+    environment.hidesThreads = true
+    val model = asking(Tapped(REQUEST, PROMPT, approves = true))
+    await { model.state is AskState.Failed }
+    environment.hidesThreads = false
+    environment.requestId = "next"
+    model.load()
+    await { model.state != AskState.Loading }
+
+    assertTrue((model.state as AskState.Closed).isRefusal)
+    assertTrue(environment.commands.isEmpty())
+  }
+
   /** Android repeats the intent of a tap when the screen is found among the recent ones. */
   @Test fun aTapCountsOnlyOnce() {
     val again = approving().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
