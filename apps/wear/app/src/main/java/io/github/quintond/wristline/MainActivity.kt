@@ -1,6 +1,9 @@
 package io.github.quintond.wristline
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +17,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
@@ -21,6 +25,12 @@ import androidx.wear.compose.material3.Text
 
 class MainActivity : ComponentActivity() {
   private val model by viewModels<HomeModel>()
+
+  /** An always-on display can keep this screen started for hours after the user looked away. */
+  private val display = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) =
+      if (intent.action == Intent.ACTION_SCREEN_OFF) model.close() else model.open()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -31,16 +41,25 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  override fun onResume() {
-    super.onResume()
-    model.refresh()
+  override fun onStart() {
+    super.onStart()
+    model.open()
+    registerReceiver(display, IntentFilter(Intent.ACTION_SCREEN_OFF))
+    registerReceiver(display, IntentFilter(Intent.ACTION_SCREEN_ON))
+  }
+
+  override fun onStop() {
+    super.onStop()
+    unregisterReceiver(display)
+    model.close()
   }
 }
 
+/** Tight, so that the smallest round screen shows that a second thread waits. */
 @Composable
 private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
   val context = LocalContext.current
-  ScrollingColumn {
+  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
     val count = model.waiting.size
     Text(
       if (count == 0) {
@@ -112,6 +131,8 @@ private fun ThreadButton(title: String, status: Int, project: String?, onClick: 
       Text(
         listOfNotNull(stringResource(status), project).joinToString(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
         style = MaterialTheme.typography.labelSmall
       )
     }
