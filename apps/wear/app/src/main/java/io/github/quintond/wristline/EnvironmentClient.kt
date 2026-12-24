@@ -520,9 +520,13 @@ internal fun HttpUrl.origin() = at("")
 /** The address as people know it. Only one that is not encrypted shows its scheme. */
 internal fun HttpUrl.shown() = "${origin()}".removePrefix("https://").removeSuffix("/")
 
-/** Names of things in the database, which tell people nothing: "Thread 284094a2-... is archived." */
-private val ID =
-  Regex("""\s["'`(]?([\w:-]*:)?[\da-f]{8}-[\da-f-]{27}(:[\w:-]*)?["'`)]?(?![\w/-])""")
+/**
+ * Names of things in the database, which tell people nothing: "Thread 284094a2-... is archived."
+ * One can hold others, with their colons as %3A, and those yet others, as %253A.
+ */
+private val ID = Regex(
+  """\s["'`(]?([\w:%.-]*(:|%(25)*3A))?[\da-f]{8}-[\da-f-]{27}([:%][\w:%-]*)?["'`)]?(?![\w/-])"""
+)
 
 private fun JSONObject.valueOrThrow(): Any? {
   if (optString("_tag") == "Success") return opt("value")
