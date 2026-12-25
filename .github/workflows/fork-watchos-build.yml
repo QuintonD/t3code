@@ -21,8 +21,9 @@ concurrency:
 jobs:
   build:
     name: Build and test
-    runs-on: macos-26
-    timeout-minutes: 30
+    # GitHub often has no free Mac of the other kind and then drops the job.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
