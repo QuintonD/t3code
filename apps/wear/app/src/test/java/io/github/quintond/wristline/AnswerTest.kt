@@ -52,6 +52,25 @@ class AnswerTest {
     assertEquals("accept", command.getString("decision"))
   }
 
+  /** "Ask me later" is for questions. What a provider's own subagent asks is in its parent too. */
+  @Test fun everyApprovalIsListedOnce() {
+    fun thread(id: String, kind: String, more: String) = """{"id": "$id", "title": "$id",
+      "status": "waiting", "activityRunStatus": "waiting", "pendingRuntimeRequest":
+      {"id": "$id", "kind": "$kind", "createdAt": "2026-01-01T10:00:00.000Z"}, $more}"""
+    val later = """"snoozedAt": "2026-01-01T11:00:00.000Z",
+      "snoozedUntil": "9999-01-01T00:00:00.000Z""""
+    val subagent = """"creationSource": "provider",
+      "lineage": {"relationshipToParent": "subagent"}"""
+    val threads = listOf(
+      thread("approval put off", "command", later),
+      thread("question put off", "user_input", later),
+      thread("subagent", "command", subagent)
+    )
+    val shell = Shell(ENVIRONMENT, JSONObject("""{"threads": $threads}"""))
+
+    assertEquals(listOf("approval put off"), shell.waiting().map { it.threadId })
+  }
+
   @Test fun aLostAnswerIsSentAgainAsTheSameOne() {
     val model = opened()
     environment.losesAnswers = true
