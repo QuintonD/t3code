@@ -85,7 +85,7 @@
   <string name="approve_command">Executar?</string>
   <string name="approve_read">Ler arquivos?</string>
   <string name="approve_change">Alterar arquivos?</string>
-  <string name="approve_tool">Usar uma ferramenta?</string>
+  <string name="approve_tool">Usar ferramenta?</string>
   <string name="approve_other">Permitir isto?</string>
   <string name="asked_by_rule">O acesso total está ativado, mas uma regra nas configurações do agente faz ele perguntar.</string>
   <string name="asked_by_check">O acesso total está ativado, mas o agente ainda pergunta antes de alguns passos arriscados.</string>
