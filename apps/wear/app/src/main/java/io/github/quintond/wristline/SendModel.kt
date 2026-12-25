@@ -204,7 +204,10 @@ internal class SendModel private constructor(application: Application, val recor
     chooseLast()
   }
 
-  fun delete() = whenFree { discard(recording) }
+  fun delete() = whenFree {
+    discard(recording)
+    notice.onDeleted()
+  }
 
   /** Another screen for the same recording may be sending it, or have tried or done so already. */
   private fun whenFree(action: () -> Unit) {
@@ -275,6 +278,14 @@ internal class SendModel private constructor(application: Application, val recor
 
     fun of(application: Application, recording: File) =
       working[recording] ?: SendModel(application, recording)
+
+    /** What is known of the end of a send that Android cut off, of a [recording] or only a tap. */
+    @StringRes
+    fun cutOff(recording: File?) = when {
+      recording != null && startOf(recording).exists() -> R.string.send_unconfirmed
+      recording == null || ReplyTo.of(recording)?.sent != null -> R.string.approval_unconfirmed
+      else -> R.string.send_unfinished
+    }
 
     /** The recordings that were not sent, newest first. */
     fun unsent(context: Context): List<File> {

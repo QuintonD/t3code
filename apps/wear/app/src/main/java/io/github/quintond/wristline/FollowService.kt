@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import java.time.Instant
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.hours
@@ -45,7 +46,7 @@ private val LIMIT = 5.hours.inWholeMilliseconds
 /** The longest that one connection or one look at a request may keep the watch awake. */
 private val AWAKE = 1.minutes.inWholeMilliseconds
 
-/** Longer than the slowest upload, turning it into text, and starting the thread together. */
+/** Enough for all but a very slow upload, which then goes on only while the watch is awake. */
 private val SENDING = 15.minutes.inWholeMilliseconds
 
 /**
@@ -62,6 +63,14 @@ class FollowService : Service() {
   private var startedAt = 0L
   private var said: String? = null
   private val checks = AlarmManager.OnAlarmListener { check() }
+
+  private val prefs by lazy { getSharedPreferences("follow", MODE_PRIVATE) }
+
+  /** On disk, because Android brings this back without a word of what it did before. */
+  private var hasFollowed
+    get() = prefs.getBoolean(FOLLOWED, false)
+    set(value) = prefs.edit { putBoolean(FOLLOWED, value) }
+
   private val sendLock by lazy { lock("send") }
 
   /** Nothing can be read while the watch is locked, because the key of the sign-in is too. */
@@ -80,6 +89,7 @@ class FollowService : Service() {
     notices = Notices(this)
     // Of a service that Android killed.
     notices.clearAway()
+    UnderWay(this).tellCutOff()
     ContextCompat.registerReceiver(
       this,
       unlocks,
@@ -90,16 +100,19 @@ class FollowService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    when (intent?.action) {
-      STOP -> end()
-      SEND -> hold(startId)
+    when {
+      // Android ended the app while it only sent, which onCreate has told.
+      intent == null && !hasFollowed -> stopSelf(startId)
+      intent?.action == STOP -> end()
+      intent?.action == SEND -> hold(startId)
       else -> follow(
         intent?.getStringExtra(ENVIRONMENT),
         intent?.getStringExtra(THREAD),
         intent?.getLongExtra(SEQUENCE, 0) ?: 0
       )
     }
-    return if (isRunning) START_STICKY else START_NOT_STICKY
+    hasFollowed = isRunning
+    return if (isRunning || sends > 0) START_STICKY else START_NOT_STICKY
   }
 
   /** Keeps the app and the watch going until nothing is being sent any more. */
@@ -165,6 +178,7 @@ class FollowService : Service() {
     links.clear()
     notices.clearWaiting()
     isRunning = false
+    hasFollowed = false
   }
 
   /** Ends the alerts, but not what is being sent. */
@@ -555,6 +569,7 @@ class FollowService : Service() {
   companion object {
     internal const val STOP = "stop"
     private const val SEND = "send"
+    private const val FOLLOWED = "followed"
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val SEQUENCE = "sequence"

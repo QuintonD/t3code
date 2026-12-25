@@ -148,7 +148,8 @@ internal class Notices(private val context: Context) {
         recording?.let { SendActivity.intent(context, it) }
           ?: AskActivity.intent(context, outgoing.subject, outgoing.requestId)
     }
-    val notice = builder(Channel.ENDED, open)
+    // It waits for the user, as an agent does.
+    val notice = builder(Channel.WAITING, open)
       .setContentTitle(subject?.title ?: recording?.let { recordedAt(context, it) })
       .setSubText(subject?.run { placeOf(context, environmentId, project) })
       .say(text)

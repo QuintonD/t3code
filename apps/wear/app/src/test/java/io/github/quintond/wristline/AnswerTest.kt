@@ -3,10 +3,12 @@ package io.github.quintond.wristline
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import androidx.annotation.StringRes
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModelProvider
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -552,6 +554,42 @@ class AnswerTest {
       first.onScreen(false)
       assertTrue(told().isEmpty())
     }
+  }
+
+  /** Android can end the app at any time, and then brings back only its service. */
+  @Test fun whatAndroidCutOffIsTold() {
+    val disk = app.getSharedPreferences("under_way", Context.MODE_PRIVATE)
+    for (sending in everySending()) {
+      environment.losesAnswers = true
+      sending.begin()
+      val left = disk.all
+      await { sending.hasFailed() }
+      assertTrue(disk.all.isEmpty())
+      app.getSystemService(NotificationManager::class.java).cancelAll()
+
+      disk.edit { for ((id, saved) in left) putString(id, saved as String) }
+      val service = Robolectric.buildService(FollowService::class.java).create()
+      service.get().onStartCommand(null, 0, 1)
+      val notice = told().single()
+      assertEquals(
+        app.getString(sending.problem),
+        notice.extras.getString(Notification.EXTRA_TEXT)
+      )
+      assertTrue(sending.opens.filterEquals(shadowOf(notice.contentIntent).savedIntent))
+      assertTrue(disk.all.isEmpty())
+      // The alerts were not on.
+      assertFalse(FollowService.isRunning)
+      assertTrue(shadowOf(service.get()).isStoppedBySelf)
+      service.destroy()
+      app.getSystemService(NotificationManager::class.java).cancelAll()
+    }
+
+    // They were, and nobody destroys a service whose app is ended.
+    Robolectric.buildService(FollowService::class.java).create().startCommand(0, 1)
+    val service = Robolectric.buildService(FollowService::class.java).create()
+    service.get().onStartCommand(null, 0, 1)
+    assertNotNull(shadowOf(service.get()).lastForegroundNotification)
+    service.destroy()
   }
 
   @Test fun aTapThatCouldNotBeSentIsTold() {

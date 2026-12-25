@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // Android does not bring the service back after a restart of the watch.
+    UnderWay(this).tellCutOff()
     setContent {
       WristlineTheme {
         HomeScreen(model, ::startActivity)

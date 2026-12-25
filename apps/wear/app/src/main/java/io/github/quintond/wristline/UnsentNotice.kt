@@ -8,8 +8,12 @@ internal sealed interface Outgoing {
   val recording: File?
   val subject: NamedThread?
 
+  /** A recording has only one, also when it is sent as something else the next time. */
+  val id: String
+
   class Message(override val recording: File) : Outgoing {
     override val subject get() = ReplyTo.of(recording)?.subject
+    override val id get() = recording.name
   }
 
   /** To the request [requestId], without a [recording] if it was only tapped. */
@@ -19,6 +23,7 @@ internal sealed interface Outgoing {
     override val recording: File? = null
   ) : Outgoing {
     val key = "${subject.environmentId}/${subject.threadId}/$requestId"
+    override val id get() = recording?.name ?: key
   }
 
   companion object {
@@ -34,8 +39,10 @@ internal sealed interface Outgoing {
  */
 internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   private val notices = Notices(context)
+  private val underWay = UnderWay(context)
   private var problem: String? = null
   private var isOnScreen = false
+  private var mark: String? = null
 
   /** Another screen may have sent or deleted it since. */
   val isGone get() = outgoing?.recording?.exists() == false
@@ -44,6 +51,7 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
     this.outgoing = outgoing
     problem = null
     if (outgoing is Outgoing.Reply) settled -= outgoing.key
+    mark = underWay.begin(outgoing)
     notices.clearUnsent(outgoing)
   }
 
@@ -51,12 +59,15 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   fun onSettled(request: Outgoing.Reply) {
     problem = null
     settled += request.key
+    unmark()
+    underWay.forget(request)
     notices.clearUnsent(request)
   }
 
   /** Without a [problem] it has arrived. */
   fun onEnd(problem: String?) {
     this.problem = problem
+    unmark()
     if (problem == null) outgoing?.let(notices::clearUnsent) else tell()
   }
 
@@ -74,6 +85,15 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   /** The user is done with what the screen says. */
   fun onRead() {
     problem = null
+  }
+
+  fun onDeleted() {
+    outgoing?.let(notices::clearUnsent)
+  }
+
+  private fun unmark() {
+    mark?.let(underWay::end)
+    mark = null
   }
 
   private fun tell() {
