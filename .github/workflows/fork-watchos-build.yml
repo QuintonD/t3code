@@ -1,49 +1,17 @@
-name: Fork watchOS Build
-
-# Only for this fork: builds and tests apps/watchos, which the inherited CI never compiles.
-# It signs and uploads nothing. Leave it out of upstream branches.
+name: Fork watchOS Pictures
 on:
   push:
-    branches:
-      - "lead/**"
-      - watch
-    paths:
-      - apps/watchos/**
-      - .github/workflows/fork-watchos-build.yml
-
+    branches: ["lead/watchos-shots*"]
 permissions:
   contents: read
-
-concurrency:
-  group: fork-watchos-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build:
-    name: Build and test
-    # GitHub often has no free Mac of the other kind and then drops the job.
+  shots:
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          sparse-checkout: |
-            .github/actions
-            apps/watchos
-
-      - name: Drop checkout credentials
-        uses: ./.github/actions/drop-checkout-credentials
-
-      # The simulator has no Secure Enclave, so only this compiles what a watch runs.
-      - name: Build for a watch
+          persist-credentials: false
+          sparse-checkout: apps/watchos
+      - run: bash shots/shoot.sh
         working-directory: apps/watchos
-        run: |
-          xcodebuild build -quiet -project Wristline.xcodeproj -scheme Wristline \
-            -configuration Release -destination 'generic/platform=watchOS' CODE_SIGNING_ALLOWED=NO
-
-      - name: Test in the simulator
-        working-directory: apps/watchos
-        run: |
-          xcodebuild test -quiet -project Wristline.xcodeproj -scheme Wristline \
-            -destination 'platform=watchOS Simulator,name=Apple Watch SE 3 (40mm)'

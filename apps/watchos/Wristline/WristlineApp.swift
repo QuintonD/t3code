@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct WristlineApp: App {
   var body: some Scene {
-    WindowGroup { HomeView(watch: .device) }
+    WindowGroup { HomeView(watch: Shots.watch).defaultScrollAnchor(Shots.name.hasSuffix("-end") ? .bottom : .top).task { await Shots.open() } }
       .environment(Route.shared)
   }
 }

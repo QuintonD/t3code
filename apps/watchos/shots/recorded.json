@@ -1,0 +1,328 @@
+{
+ "GET /.well-known/t3/environment": {
+  "environmentId": "4fb776f3-5b1d-43bc-a0ab-4e3aab866f1f",
+  "orchestrationProtocolVersion": 2,
+  "capabilities": {
+   "httpRpc": true,
+   "accessTokenRenewal": true,
+   "voicePcm16": true
+  }
+ },
+ "GET /api/projects": {
+  "projects": [
+   {
+    "id": "watch-acc00768-9496-4951-aa8f-4d810789d558",
+    "title": "Weather app",
+    "workspaceRoot": "/home/dev/app",
+    "archivedAt": null,
+    "deletedAt": null,
+    "pinnedAt": null,
+    "updatedAt": "2026-12-25T00:34:26.859Z",
+    "defaultModelSelection": {
+     "instanceId": "devReplay",
+     "model": "showcase"
+    }
+   }
+  ]
+ },
+ "GET /api/orchestration/shell": {
+  "projects": [
+   {
+    "id": "watch-acc00768-9496-4951-aa8f-4d810789d558",
+    "title": "Weather app"
+   }
+  ],
+  "threads": [
+   {
+    "id": "76350414-6078-40a5-bdce-0c17807bf40c",
+    "title": "Update the release notes",
+    "projectId": "watch-acc00768-9496-4951-aa8f-4d810789d558",
+    "pendingRuntimeRequest": {
+     "id": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%253Aturn%253A1:native-request:4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe:60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "kind": "command",
+     "createdAt": "2026-12-25T00:34:30.045Z",
+     "blocking": true
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "76350414-6078-40a5-bdce-0c17807bf40c"
+    }
+   },
+   {
+    "id": "a616117e-b621-433c-9608-fa80467e2213",
+    "title": "Pick a colour for the chart",
+    "projectId": "watch-acc00768-9496-4951-aa8f-4d810789d558",
+    "pendingRuntimeRequest": {
+     "id": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253A61f41222-8150-47ea-b62b-5ac12cc92421%253Aturn%253A1:native-request:61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0:5e4949f8-a6a9-4b62-974f-a98acd97ed1d",
+     "kind": "user_input",
+     "createdAt": "2026-12-25T00:34:30.154Z",
+     "blocking": true
+    },
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "a616117e-b621-433c-9608-fa80467e2213"
+    }
+   }
+  ]
+ },
+ "rpc server.getConfig": [
+  {
+   "_tag": "Exit",
+   "requestId": "1",
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "environment": {
+      "label": "Workstation"
+     },
+     "providers": [
+      {
+       "instanceId": "devReplay",
+       "driver": "acpRegistry",
+       "enabled": true,
+       "installed": true,
+       "auth": {
+        "status": "unknown"
+       },
+       "status": "ready",
+       "models": [
+        {
+         "slug": "showcase",
+         "name": "Showcase",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "todo-list",
+         "name": "Plan and reads",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "approval",
+         "name": "Write approval",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "question",
+         "name": "Question",
+         "isCustom": false,
+         "isDefault": true,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "multi-turn",
+         "name": "Multi turn",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "command-output",
+         "name": "Command output",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "bench-heavy",
+         "name": "Heavy turn",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "bench-stream",
+         "name": "Long stream",
+         "isCustom": false,
+         "supportsAudioInput": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        },
+        {
+         "slug": "default",
+         "name": "Default",
+         "isCustom": false,
+         "isDefault": true,
+         "capabilities": {
+          "optionDescriptors": []
+         }
+        }
+       ]
+      }
+     ],
+     "settings": {
+      "defaultModelSelection": null,
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsFolded": false,
+      "projectSettingsOverrides": {
+       "watch-acc00768-9496-4951-aa8f-4d810789d558": {
+        "defaultModelSelection": {
+         "instanceId": "devReplay",
+         "model": "showcase"
+        }
+       }
+      },
+      "newWorktreesStartFromOrigin": true
+     }
+    }
+   }
+  }
+ ],
+ "rpc vcs.listRefs": [
+  {
+   "_tag": "Exit",
+   "requestId": "1",
+   "exit": {
+    "_tag": "Success",
+    "value": {
+     "refs": [],
+     "isRepo": false,
+     "hasPrimaryRemote": false,
+     "nextCursor": null,
+     "totalCount": 0
+    }
+   }
+  }
+ ],
+ "GET /api/orchestration/threads/76350414-6078-40a5-bdce-0c17807bf40c/bounded": {
+  "projection": {
+   "runtimeRequests": [
+    {
+     "id": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%253Aturn%253A1:native-request:4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe:60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "nodeId": "node:runtime-request:runtime-request%3Aprovider%3AacpRegistry%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AacpRegistry%253Anative-turn%253Aprovider-instance%25253AdevReplay%25253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%25253Aturn%25253A1%3Anative-request%3A4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe%3A60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AdevReplay%3Ab3bb13cc-709c-470e-b8a6-e0de111ececb%3Aturn%3A1",
+     "nativeRequestRef": {
+      "driver": "acpRegistry",
+      "nativeId": "4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe",
+      "strength": "weak"
+     },
+     "kind": "command",
+     "status": "pending",
+     "responseCapability": {
+      "type": "live",
+      "providerSessionId": "provider-session:provider-instance:devReplay:thread:76350414-6078-40a5-bdce-0c17807bf40c:f5d40dff-4f12-48cb-b73d-948b6bf73f7d"
+     },
+     "createdAt": "2026-12-25T00:34:30.045Z",
+     "resolvedAt": null
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "turn-item:runtime-request:runtime-request%3Aprovider%3AacpRegistry%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AacpRegistry%253Anative-turn%253Aprovider-instance%25253AdevReplay%25253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%25253Aturn%25253A1%3Anative-request%3A4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe%3A60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "threadId": "76350414-6078-40a5-bdce-0c17807bf40c",
+     "runId": "run:thread:76350414-6078-40a5-bdce-0c17807bf40c:ordinal:1",
+     "nodeId": "node:runtime-request:runtime-request%3Aprovider%3AacpRegistry%3Aprovider-turn%3Aprovider-turn%253Aprovider%253AacpRegistry%253Anative-turn%253Aprovider-instance%25253AdevReplay%25253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%25253Aturn%25253A1%3Anative-request%3A4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe%3A60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "providerThreadId": "provider-thread:jjYjxdA1VjUT2amYPvO8kP",
+     "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AdevReplay%3Ab3bb13cc-709c-470e-b8a6-e0de111ececb%3Aturn%3A1",
+     "nativeItemRef": {
+      "driver": "acpRegistry",
+      "nativeId": "4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe",
+      "strength": "weak"
+     },
+     "parentItemId": null,
+     "ordinal": 1000004,
+     "status": "waiting",
+     "title": null,
+     "startedAt": "2026-12-25T00:34:30.045Z",
+     "completedAt": null,
+     "updatedAt": "2026-12-25T00:34:30.045Z",
+     "type": "approval_request",
+     "requestId": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253Ab3bb13cc-709c-470e-b8a6-e0de111ececb%253Aturn%253A1:native-request:4e148565-40aa-47c8-a9f5-6ecb266c6cbb-write-probe:60813ce3-f434-44cd-b187-deb91d52f1ce",
+     "requestKind": "command",
+     "prompt": "git tag -a v1.4.0 -m \"Release 1.4.0\" && git push origin v1.4.0"
+    }
+   ]
+  }
+ },
+ "GET /api/orchestration/threads/a616117e-b621-433c-9608-fa80467e2213/bounded": {
+  "projection": {
+   "runtimeRequests": [
+    {
+     "id": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253A61f41222-8150-47ea-b62b-5ac12cc92421%253Aturn%253A1:native-request:61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0:5e4949f8-a6a9-4b62-974f-a98acd97ed1d",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AdevReplay%3A61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0",
+     "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AdevReplay%3A61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1",
+     "nativeRequestRef": {
+      "driver": "acpRegistry",
+      "nativeId": "61f41222-8150-47ea-b62b-5ac12cc92421:turn:1:elicitation:0",
+      "strength": "weak"
+     },
+     "kind": "user_input",
+     "status": "pending",
+     "responseCapability": {
+      "type": "live",
+      "providerSessionId": "provider-session:provider-instance:devReplay:thread:a616117e-b621-433c-9608-fa80467e2213:ad5f4ad2-901f-4833-bda9-a3d00164c294"
+     },
+     "createdAt": "2026-12-25T00:34:30.154Z",
+     "resolvedAt": null
+    }
+   ],
+   "turnItems": [
+    {
+     "id": "turn-item:provider:acpRegistry:native-item:provider-instance%3AdevReplay%3A61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0",
+     "threadId": "a616117e-b621-433c-9608-fa80467e2213",
+     "runId": "run:thread:a616117e-b621-433c-9608-fa80467e2213:ordinal:1",
+     "nodeId": "node:provider:acpRegistry:native-item:provider-instance%3AdevReplay%3A61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0",
+     "providerThreadId": "provider-thread:3uo5yKaqzC5DYDWh0jcPBy",
+     "providerTurnId": "provider-turn:provider:acpRegistry:native-turn:provider-instance%3AdevReplay%3A61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1",
+     "nativeItemRef": {
+      "driver": "acpRegistry",
+      "nativeId": "61f41222-8150-47ea-b62b-5ac12cc92421:turn:1:elicitation:0",
+      "strength": "weak"
+     },
+     "parentItemId": null,
+     "ordinal": 1000003,
+     "status": "waiting",
+     "title": null,
+     "startedAt": "2026-12-25T00:34:30.154Z",
+     "completedAt": null,
+     "updatedAt": "2026-12-25T00:34:30.154Z",
+     "type": "user_input_request",
+     "requestId": "runtime-request:provider:acpRegistry:provider-turn:provider-turn%3Aprovider%3AacpRegistry%3Anative-turn%3Aprovider-instance%253AdevReplay%253A61f41222-8150-47ea-b62b-5ac12cc92421%253Aturn%253A1:native-request:61f41222-8150-47ea-b62b-5ac12cc92421%3Aturn%3A1%3Aelicitation%3A0:5e4949f8-a6a9-4b62-974f-a98acd97ed1d",
+     "questions": [
+      {
+       "id": "schema_vs_ui_flexibility",
+       "header": "Fixture",
+       "question": "Should this fixture prefer strict schemas or UI flexibility?",
+       "options": [
+        {
+         "label": "Strict schemas (Recommended)",
+         "description": "Strict schemas (Recommended)",
+         "value": "Strict schemas (Recommended)"
+        },
+        {
+         "label": "UI flexibility",
+         "description": "UI flexibility",
+         "value": "UI flexibility"
+        }
+       ],
+       "allowCustomAnswer": false
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

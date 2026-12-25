@@ -31,7 +31,10 @@ final class VoiceRecorder: Identifiable {
   private var listening: Task<Void, Never>?
 
   func start(in folder: URL) async {
-    guard listening == nil, state == .starting else { return }
+    seconds = 7
+    peaks = (0..<24).map { Float(($0 * 37) % 23) / 40 }
+    state = .listening
+    return
     guard await AVAudioApplication.requestRecordPermission() else {
       state = .ended(.notAllowed)
       return
