@@ -1,7 +1,7 @@
 name: Fork Wear Build
 
 # Only for this fork: builds and lints apps/wear, which the inherited CI never compiles.
-# It uploads nothing. Leave it out of upstream branches.
+# It publishes nothing and keeps only a cache of its libraries. Leave it out of upstream branches.
 on:
   push:
     branches:

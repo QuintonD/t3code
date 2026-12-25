@@ -11,7 +11,7 @@ android {
     applicationId = "io.github.quintond.wristline"
     minSdk = 30
     targetSdk = 36
-    versionCode = 5
+    versionCode = 6
     versionName = "0.1"
   }
   buildTypes {

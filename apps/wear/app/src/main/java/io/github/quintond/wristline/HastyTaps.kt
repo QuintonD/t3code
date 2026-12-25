@@ -30,7 +30,7 @@ private class Rest {
 }
 
 /**
- * Lets a tap count only when the user could see for a moment what it does. The second of two quick
+ * Lets a touch count only when the user could see for a moment what it does. The second of two quick
  * taps on "Try again" would otherwise approve what the first one brought, and nobody has read. Each
  * tap that comes too early starts the moment again. So does another [subject], which is what the
  * buttons are about, and coming back from another screen.
@@ -63,7 +63,7 @@ internal fun Modifier.withoutHastyTaps(subject: Any? = null): Modifier {
         val changes = awaitPointerEvent(PointerEventPass.Initial).changes
         val lifted = changes.filter { it.changedToUp() }
         if (current !== seen && lifted.isNotEmpty()) {
-          // A button only counts a tap whose end it gets. Scrolling still works.
+          // A button only counts a tap whose end it gets. Scrolling works too, but without a fling.
           lifted.forEach { it.consume() }
           val moved = (lifted.first().position - down.position).getDistance()
           if (moved <= viewConfiguration.touchSlop) current.hastyTaps++

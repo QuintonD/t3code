@@ -18,7 +18,10 @@ import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 
-/** Switches the alerts on and off, and asks for the permission they need. */
+/**
+ * Switches the alerts on and off, and asks for the permission they need. A second quick tap must not
+ * undo the first, also on home, which takes such taps.
+ */
 @Composable
 internal fun FollowButton() {
   val context = LocalContext.current
@@ -30,7 +33,7 @@ internal fun FollowButton() {
   if (FollowService.isRunning) {
     FilledTonalButton(
       onClick = { FollowService.stop(context) },
-      modifier = Modifier.fillMaxWidth()
+      modifier = Modifier.fillMaxWidth().withoutHastyTaps()
     ) { Centred(R.string.stop_following) }
     return
   }
@@ -42,7 +45,7 @@ internal fun FollowButton() {
         else -> permission.launch(Manifest.permission.POST_NOTIFICATIONS)
       }
     },
-    modifier = Modifier.fillMaxWidth()
+    modifier = Modifier.fillMaxWidth().withoutHastyTaps()
   ) {
     Column {
       Text(stringResource(R.string.follow))

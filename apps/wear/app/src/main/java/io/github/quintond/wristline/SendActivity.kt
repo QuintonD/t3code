@@ -160,7 +160,7 @@ private fun Done(
 
 @Composable
 private fun Reply(model: SendModel, to: ReplyTo, onReply: () -> Unit) =
-  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+  ScrollingColumn(edge = 26.dp, gap = 4.dp, subject = to) {
     Text(to.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     placeOf(LocalContext.current, to.environmentId, to.project)?.let { Detail(it) }
     if (to.sent != null) Announced(stringResource(R.string.reply_unconfirmed))

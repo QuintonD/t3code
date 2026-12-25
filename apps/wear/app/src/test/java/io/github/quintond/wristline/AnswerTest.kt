@@ -455,8 +455,9 @@ class AnswerTest {
     val answer = replyTo("$REQUEST name")
     val recording = recorded(answer)
     val unsure = recorded(answer.with(JSONObject().put("requestId", REQUEST)), at = 1766000000001)
-    val (old, other) = List(2) { AskModel(app, subject) }
-    await { old.state is AskState.Open && other.state is AskState.Open }
+    val screens = List(3) { AskModel(app, subject) }
+    await { screens.all { it.state is AskState.Open } }
+    val (old, same, other) = screens
     other.answer("Red")
     await { other.state is AskState.Answered }
     // It would be a second message if the answer had arrived.
@@ -469,6 +470,8 @@ class AnswerTest {
     old.answer("Blue", recording)
     val rebuilt = keptBy(answer, recording)
     await { old.state is AskState.Closed && rebuilt.state is AskState.Closed }
+    same.answer("Red", recording)
+    await { same.state is AskState.Answered }
     assertEquals("$sent", "${ReplyTo.of(recording)!!.sent}")
   }
 
