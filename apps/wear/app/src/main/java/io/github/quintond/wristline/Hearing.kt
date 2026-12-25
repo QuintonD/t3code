@@ -79,7 +79,7 @@ internal fun SpokenWords(
 ) {
   BackHandler(onBack = hearing::forget)
   if (spoken.problem == null && spoken.words == null) KeepAwake()
-  ScrollingColumn {
+  ScrollingColumn(subject = spoken) {
     if (spoken.problem != null) {
       Announced(stringResource(spoken.problem))
       if (spoken.problem != R.string.send_gone) {

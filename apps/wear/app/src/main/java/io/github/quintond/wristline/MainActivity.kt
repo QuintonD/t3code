@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
   val context = LocalContext.current
-  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+  ScrollingColumn(edge = 26.dp, gap = 4.dp, takesHastyTaps = true) {
     val count = model.waiting.size
     Text(
       if (count == 0) {

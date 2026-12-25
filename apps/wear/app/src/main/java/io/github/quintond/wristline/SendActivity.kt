@@ -194,7 +194,11 @@ private fun DeleteRecording(model: SendModel) {
 
 /** Tight, so that the smallest round screen shows both choices and the button without scrolling. */
 @Composable
-private fun Choose(model: SendModel, problem: Int?) = ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+private fun Choose(model: SendModel, problem: Int?) = ScrollingColumn(
+  edge = 26.dp,
+  gap = 4.dp,
+  subject = model.offer
+) {
   if (problem != null) Announced(stringResource(problem))
   val several = model.environments.size > 1
   Choice(
@@ -270,7 +274,7 @@ private fun Choice(label: Int, value: String, onClick: (() -> Unit)?) {
 private fun <T : Any> Picker(title: Int, all: List<T>, name: (T) -> String, pick: (T) -> Unit) {
   val list = rememberTransformingLazyColumnState()
   ScreenScaffold(scrollState = list) { padding ->
-    TransformingLazyColumn(contentPadding = padding, state = list) {
+    TransformingLazyColumn(Modifier.withoutHastyTaps(), state = list, contentPadding = padding) {
       item { Announced(stringResource(title)) }
       items(all) {
         FilledTonalButton(onClick = { pick(it) }, modifier = Modifier.fillMaxWidth()) {

@@ -19,18 +19,24 @@ import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.ScreenScaffold
 
-/** Centred when it fits, and scrolled by touch or crown when it does not. */
+/**
+ * Centred when it fits, and scrolled by touch or crown when it does not. [subject] is what its
+ * buttons are about, for [withoutHastyTaps]. Where [takesHastyTaps], they only open other screens.
+ */
 @Composable
 internal fun ScrollingColumn(
   edge: Dp = 32.dp,
   gap: Dp = 8.dp,
+  subject: Any? = null,
+  takesHastyTaps: Boolean = false,
   content: @Composable ColumnScope.() -> Unit
 ) {
   val scroll = rememberScrollState()
   val focus = remember { FocusRequester() }
+  val taps = if (takesHastyTaps) Modifier else Modifier.withoutHastyTaps(subject)
   ScreenScaffold(scrollState = scroll) {
     Column(
-      modifier = Modifier
+      modifier = taps
         .fillMaxSize()
         .requestFocusOnHierarchyActive()
         .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)

@@ -182,7 +182,7 @@ private fun ThreadScreen(
       ScrollingColumn { Announced(stringResource(R.string.sending)) }
     }
     is ThreadState.Failed -> Notice(state.problem, R.string.try_again, model::load)
-    is ThreadState.Held -> ScrollingColumn {
+    is ThreadState.Held -> ScrollingColumn(subject = state.ask.requestId) {
       Announced(stringResource(R.string.reply_held))
       OpenAsk(state.ask, onAsk)
       FilledTonalButton(
@@ -207,7 +207,7 @@ private fun OpenThread(
   state: ThreadState.Open,
   onAsk: (Ask) -> Unit,
   onSay: () -> Unit
-) = ScrollingColumn {
+) = ScrollingColumn(subject = state.glance.ask?.requestId) {
   val glance = state.glance
   state.refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
   Text(subject.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)

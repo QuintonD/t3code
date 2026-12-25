@@ -37,6 +37,7 @@ dependencies {
   implementation("androidx.wear:wear-ongoing:1.1.1")
   implementation("androidx.wear.watchface:watchface-complications-data-source:1.3.0")
   implementation("com.squareup.okhttp3:okhttp:4.12.0")
+  testImplementation("androidx.compose.ui:ui-test-junit4:1.9.0")
   testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.robolectric:robolectric:4.16.1")
