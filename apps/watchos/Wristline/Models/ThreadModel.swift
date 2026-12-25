@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// Shows one thread in short, and sends what the user says to it.
@@ -109,8 +110,9 @@ final class ThreadModel {
       try reply.save(in: watch.recordings)
       if !reply.isSent, !knows, let ask = try await glance().ask { return .held(reply, ask) }
       let client = try await watch.pairings.client(thread.environmentID)
-      reply = reply.sent()
-      try reply.save(in: watch.recordings)
+      let sent = reply.sent()
+      try sent.save(in: watch.recordings)
+      reply = sent
       try await reply.send(client)
     } catch {
       let trouble = Trouble(error)

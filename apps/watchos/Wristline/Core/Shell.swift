@@ -51,7 +51,7 @@ struct AgentThread: Hashable, Codable, Identifiable, Sendable {
 
 /// The threads of one environment that a watch shows.
 struct Shell: Sendable {
-  /// Longest waiting first.
+  /// Longest waiting first, without the ones that the user put off.
   let waiting: [Waiting]
   /// The ones at work, and then a few that ended, the last one that changed first.
   let others: [AgentThread]
@@ -67,6 +67,7 @@ struct Shell: Sendable {
     let threads = try shell.neededItems("threads")
     waiting =
       try threads
+      .filter { !isSnoozed($0, now) }
       .compactMap { thread in
         guard let request = need(thread) else { return nil }
         return Waiting(
@@ -123,17 +124,38 @@ private func isListed(_ thread: JSON) -> Bool {
     && thread["delegatedFrom"].isNull
 }
 
-/// Follows the same rules as `effectiveSnoozed` in packages/client-runtime, for a thread that needs
-/// nothing from the user. All times are written alike, so they compare as text.
+/// Whether the user put the thread off and nothing that came up since calls for them, by the rules
+/// of `effectiveSnoozed` in packages/client-runtime. What a subagent needs is asked all the same.
+/// All times are written alike, so they compare as text.
 private func isSnoozed(_ thread: JSON, _ now: String) -> Bool {
-  guard let until = thread["snoozedUntil"].text, until > now else { return false }
-  let hasRequest = !thread["pendingRuntimeRequest"].isNull
-  if hasRequest || (thread["pendingGuestMessageCount"].number ?? 0) > 0 { return false }
-  guard (thread["activityRunStatus"].text ?? thread["status"].text) == "failed" else { return true }
-  guard let since = thread["snoozedAt"].text else { return false }
+  guard let until = thread["snoozedUntil"].text, until > now, !isSubagent(thread) else {
+    return false
+  }
+  return !hasNews(thread, since: thread["snoozedAt"].text)
+}
+
+private func hasNews(_ thread: JSON, since: String?) -> Bool {
+  let request = thread["pendingRuntimeRequest"]
+  if !request.isNull, request["kind"].text != questionKind { return true }
+  if (thread["pendingGuestMessageCount"].number ?? 0) > 0 { return true }
+  let marks = marks(thread)
+  let hasFailed = (thread["activityRunStatus"].text ?? thread["status"].text) == "failed"
+  let isAsking = !request.isNull || !marks.isEmpty
+  guard let since else { return isAsking || hasFailed }
+  if isAsking {
+    // One without a time may be new.
+    let asked = (marks.map { $0["needsUserActionAt"].text } + [request["createdAt"].text])
+      .compactMap { $0 }.max()
+    if asked.map({ $0 > since }) ?? true { return true }
+  }
   // Older environments do not say when it failed.
   let end = thread.fields["latestRunCompletedAt"] ?? thread["updatedAt"]
-  return (end.text ?? "") <= since
+  return hasFailed && (end.text ?? "") > since
+}
+
+/// Work in the background that only the user can end.
+private func marks(_ thread: JSON) -> [JSON] {
+  thread["pendingBackgroundTasks"].items.filter { $0["needsUserAction"].isTrue }
 }
 
 private func isSubagent(_ thread: JSON) -> Bool {
@@ -152,8 +174,7 @@ private func need(_ thread: JSON) -> JSON? {
       isQuestion ? request["userOnly"].isTrue : !thread["activityRunStatus"].isNull
     if isForUser || !isSubagent(thread) { return request }
   }
-  return thread["pendingBackgroundTasks"].items
-    .filter { $0["needsUserAction"].isTrue }
+  return marks(thread)
     .map { task -> (since: String, id: String) in
       let since = task["needsUserActionAt"].text ?? ""
       return (since, "\(task["taskId"].text ?? "")@\(since)")
