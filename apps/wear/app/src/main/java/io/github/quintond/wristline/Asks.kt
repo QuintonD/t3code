@@ -38,6 +38,9 @@ internal class Approval(
   item: JSONObject?
 ) : Ask(threadId, request) {
   val kind: String = request.getString("kind")
+
+  /** T3 Code itself asks this, before it pushes for an agent. */
+  val isPushHooks = item?.optJSONObject("pushHooks") != null
   val app = item?.text("appName")?.let(::drawn)
 
   /** All of it, or nothing if this watch cannot show all. */

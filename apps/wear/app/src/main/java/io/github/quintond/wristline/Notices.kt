@@ -79,7 +79,11 @@ internal class Notices(private val context: Context) {
       all.lines().size <= GLANCE_LINES
     notice.say(
       when {
-        approval.text == null -> context.getString(R.string.approval_unreadable)
+        approval.text == null -> listOfNotNull(
+          context.getString(questionOf(approval)),
+          context.getString(R.string.approval_unreadable),
+          approval.app
+        ).joinToString("\n")
         fits -> all
         else -> all.shortened(GLANCE_LENGTH)
       }

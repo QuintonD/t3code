@@ -86,6 +86,7 @@
   <string name="approve_read">Dateien lesen?</string>
   <string name="approve_change">Dateien ändern?</string>
   <string name="approve_tool">Tool verwenden?</string>
+  <string name="approve_hooks">Push-Hooks ausführen?</string>
   <string name="approve_other">Das erlauben?</string>
   <string name="asked_by_rule">Vollzugriff ist an, aber wegen einer Regel in den Einstellungen des Agenten fragt er nach.</string>
   <string name="asked_by_check">Vollzugriff ist an, aber vor einigen riskanten Schritten fragt der Agent trotzdem.</string>

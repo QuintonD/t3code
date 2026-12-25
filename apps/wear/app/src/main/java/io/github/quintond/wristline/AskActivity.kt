@@ -235,6 +235,7 @@ private fun Request(
       style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center
     )
+    if (approval.text == null) Detail(stringResource(questionOf(approval)))
     approval.app?.let { Detail(it) }
     Text(
       approval.text ?: stringResource(R.string.approval_unreadable),
@@ -288,8 +289,11 @@ internal fun Centred(text: Int) {
 }
 
 /** Asks only about what the watch can show. */
-internal fun titleOf(approval: Approval) = when {
-  approval.text == null -> R.string.needs_approval
+internal fun titleOf(approval: Approval) =
+  if (approval.text == null) R.string.needs_approval else questionOf(approval)
+
+internal fun questionOf(approval: Approval) = when {
+  approval.isPushHooks -> R.string.approve_hooks
   approval.kind == "command" -> R.string.approve_command
   approval.kind == "file-read" -> R.string.approve_read
   approval.kind == "file-change" -> R.string.approve_change

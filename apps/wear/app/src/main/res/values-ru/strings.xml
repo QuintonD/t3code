@@ -86,6 +86,7 @@
   <string name="approve_read">Прочитать файлы?</string>
   <string name="approve_change">Изменить файлы?</string>
   <string name="approve_tool">Использовать инструмент?</string>
+  <string name="approve_hooks">Запустить push-хуки?</string>
   <string name="approve_other">Разрешить это?</string>
   <string name="asked_by_rule">Полный доступ включён, но правило в настройках агента заставляет его спрашивать.</string>
   <string name="asked_by_check">Полный доступ включён, но перед некоторыми рискованными шагами агент всё равно спрашивает.</string>

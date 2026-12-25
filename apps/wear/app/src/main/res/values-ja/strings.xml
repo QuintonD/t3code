@@ -86,6 +86,7 @@
   <string name="approve_read">ファイルを読み取りますか？</string>
   <string name="approve_change">ファイルを変更しますか？</string>
   <string name="approve_tool">ツールを使いますか？</string>
+  <string name="approve_hooks">プッシュフックを実行しますか？</string>
   <string name="approve_other">許可しますか？</string>
   <string name="asked_by_rule">フルアクセスはオンですが、エージェントの設定にあるルールにより確認しています。</string>
   <string name="asked_by_check">フルアクセスはオンですが、一部の危険な操作の前にはエージェントが確認します。</string>

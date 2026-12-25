@@ -87,6 +87,7 @@
   <string name="approve_read">Read files?</string>
   <string name="approve_change">Change files?</string>
   <string name="approve_tool">Use a tool?</string>
+  <string name="approve_hooks">Run push hooks?</string>
   <string name="approve_other">Allow this?</string>
   <string name="asked_by_rule">Full access is on, but a rule in the settings of the agent makes it ask.</string>
   <string name="asked_by_check">Full access is on, but the agent still asks before a few risky steps.</string>

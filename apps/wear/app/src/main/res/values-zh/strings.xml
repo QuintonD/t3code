@@ -86,6 +86,7 @@
   <string name="approve_read">读取文件？</string>
   <string name="approve_change">更改文件？</string>
   <string name="approve_tool">使用工具？</string>
+  <string name="approve_hooks">运行推送钩子？</string>
   <string name="approve_other">允许此操作？</string>
   <string name="asked_by_rule">已开启完全访问，但智能体设置中的一条规则要求它询问。</string>
   <string name="asked_by_check">已开启完全访问，但智能体在执行某些有风险的步骤前仍会询问。</string>

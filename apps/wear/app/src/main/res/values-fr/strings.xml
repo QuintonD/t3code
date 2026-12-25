@@ -86,6 +86,7 @@
   <string name="approve_read">Lire des fichiers ?</string>
   <string name="approve_change">Modifier des fichiers ?</string>
   <string name="approve_tool">Utiliser un outil ?</string>
+  <string name="approve_hooks">Exécuter les hooks de push ?</string>
   <string name="approve_other">Autoriser cela ?</string>
   <string name="asked_by_rule">L’accès complet est activé, mais une règle dans les paramètres de l’agent l’oblige à demander.</string>
   <string name="asked_by_check">L’accès complet est activé, mais l’agent demande quand même avant quelques étapes risquées.</string>

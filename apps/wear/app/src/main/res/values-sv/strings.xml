@@ -86,6 +86,7 @@
   <string name="approve_read">Läsa filer?</string>
   <string name="approve_change">Ändra filer?</string>
   <string name="approve_tool">Använda verktyg?</string>
+  <string name="approve_hooks">Köra push-hooks?</string>
   <string name="approve_other">Tillåta detta?</string>
   <string name="asked_by_rule">Full åtkomst är på, men en regel i agentens inställningar gör att den frågar.</string>
   <string name="asked_by_check">Full åtkomst är på, men agenten frågar ändå före vissa riskabla steg.</string>

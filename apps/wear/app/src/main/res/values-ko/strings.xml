@@ -86,6 +86,7 @@
   <string name="approve_read">파일을 읽을까요?</string>
   <string name="approve_change">파일을 변경할까요?</string>
   <string name="approve_tool">도구를 사용할까요?</string>
+  <string name="approve_hooks">푸시 훅 실행?</string>
   <string name="approve_other">허용할까요?</string>
   <string name="asked_by_rule">전체 액세스가 켜져 있지만 에이전트 설정의 규칙 때문에 묻습니다.</string>
   <string name="asked_by_check">전체 액세스가 켜져 있지만 일부 위험한 단계 전에는 에이전트가 계속 묻습니다.</string>
