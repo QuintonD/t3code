@@ -108,7 +108,8 @@ class FollowService : Service() {
     notices.clearStopped()
     for (pairing in Pairings(this).all()) {
       val link = links.getOrPut(pairing.environmentId) { Link(pairing) }
-      link.renew(threadId.takeIf { link.environmentId == environmentId }, sequence)
+      val isMeant = environmentId == null || environmentId == link.environmentId
+      link.renew(isMeant, threadId.takeIf { isMeant }, sequence)
       link.connect()
     }
     check()
@@ -199,8 +200,8 @@ class FollowService : Service() {
 
     @Volatile private var heardAt = elapsedRealtime()
 
-    /** When the user last wanted alerts. */
-    @Volatile private var askedAt = 0L
+    /** Whether it gave a sign of life since the user last wanted alerts. */
+    @Volatile private var hasAnswered = false
 
     @Volatile private var client: EnvironmentClient? = null
 
@@ -243,7 +244,7 @@ class FollowService : Service() {
     @Volatile private var upAt = 0L
 
     /** A connection that has been silent since the user asked may be dead, and hide a new thread. */
-    private val isNeeded get() = isLive || heardAt < askedAt
+    private val isNeeded get() = isLive || !hasAnswered
 
     fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE
 
@@ -253,10 +254,14 @@ class FollowService : Service() {
     /** A single lost connection is normal, and is back before it matters. */
     val isLost get() = !isUp && elapsedRealtime() - heardAt > SILENCE
 
-    /** The user wants alerts from now on, and may have written to [threadId]. */
-    fun renew(threadId: String?, sequence: Long) {
+    /**
+     * The user wants alerts from now on and, if this computer [isMeant], may have written to
+     * [threadId] there.
+     */
+    fun renew(isMeant: Boolean, threadId: String?, sequence: Long) {
       liveAt = elapsedRealtime()
-      askedAt = liveAt
+      // One that is switched off is not waited for because of another.
+      if (isMeant || !isAway) hasAnswered = false
       if (isAway) {
         isAway = false
         heardAt = liveAt
@@ -301,10 +306,15 @@ class FollowService : Service() {
       if (isClosed) next.close()
       val shell = awake { next.shell().also(::begin) }
       main.post(::complete)
-      next.follow(shell.sequence, onSign = { heardAt = elapsedRealtime() }) {
+      next.follow(shell.sequence, onSign = ::hear) {
         synchronized(this) { shell.apply(it) }
         receive(shell)
       }
+    }
+
+    private fun hear() {
+      heardAt = elapsedRealtime()
+      hasAnswered = true
     }
 
     @Synchronized
@@ -400,7 +410,7 @@ class FollowService : Service() {
     @Synchronized
     private fun receive(shell: Shell) {
       if (isClosed) return
-      heardAt = elapsedRealtime()
+      hear()
       if (isAway) {
         isAway = false
         notices.clearAway(name)
