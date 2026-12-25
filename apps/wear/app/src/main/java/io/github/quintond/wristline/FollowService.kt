@@ -423,7 +423,7 @@ class FollowService : Service() {
       stale -= open.filter { it.threadId in works }.map(Waiting::requestId).toSet()
       val waiting = open.filter { it.requestId !in stale }
       val wasLive = isLive
-      isLive = works.isNotEmpty() || waiting.isNotEmpty()
+      isLive = shell.isActive() || waiting.isNotEmpty()
       if (wasLive || isLive) liveAt = elapsedRealtime()
       for (gone in shown.keys - waiting.map(Waiting::threadId).toSet()) {
         shown.remove(gone)

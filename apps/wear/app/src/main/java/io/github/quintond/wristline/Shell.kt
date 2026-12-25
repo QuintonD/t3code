@@ -30,12 +30,16 @@ internal data class Waiting(
   private val since: String?
 ) {
   /** A link or a sign-in outlives its run, and nobody may ever answer it. */
-  fun isStale() = isElsewhere && try {
-    Instant.parse(since.orEmpty()) < Instant.now() - STALE
-  } catch (_: DateTimeParseException) {
-    false
-  }
+  fun isStale() = isElsewhere && timeOf(since)?.let { it < Instant.now() - STALE } ?: false
 }
+
+private fun timeOf(text: String?) = try {
+  text?.let(Instant::parse)
+} catch (_: DateTimeParseException) {
+  null
+}
+
+private fun JSONObject.time(key: String) = timeOf(text(key))
 
 /** A thread whose agent is at work. */
 internal data class Working(
@@ -94,8 +98,9 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
   fun knows(threadId: String, sequence: Long) =
     sequence <= maxOf(this.sequence, changes[threadId] ?: 0)
 
-  /** The threads that wait for the user, longest waiting first. */
+  /** The threads that wait for the user, who did not put them off, longest waiting first. */
   fun waiting(): List<Waiting> = threads.values
+    .filterNot(::isSnoozed)
     .mapNotNull { thread -> need(thread)?.let { thread to it } }
     .sortedBy { (_, request) -> request.text("createdAt") }
     .map { (thread, request) ->
@@ -113,7 +118,7 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
 
   /** The threads that work and do not wait for the user, the last one that changed first. */
   fun working(): List<Working> = threads.values
-    .filter { isBusy(it) && need(it) == null && isListed(it) }
+    .filter { isBusy(it) && need(it) == null && isListed(it) && !isSnoozed(it) }
     .sortedByDescending { it.text("updatedAt") }
     .map { thread ->
       Working(
@@ -127,6 +132,12 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
   /** The threads with an agent at work. */
   fun busy(): Set<String> = threads.filterValues(::isBusy).keys.toSet()
 
+  /** Whether any agent goes on by itself. One that waits for an answer that was put off does not. */
+  fun isActive(): Boolean = threads.values.any { thread ->
+    val request = thread.optJSONObject("pendingRuntimeRequest")
+    isBusy(thread) && !(request?.optBoolean("blocking") == true && isSnoozed(thread))
+  }
+
   /** Those of the threads that [were] busy whose end is news, by the rules of T3 Code's alerts. */
   fun ended(were: Set<String>): List<Ended> = were.mapNotNull(threads::get)
     .filter { !isBusy(it) && need(it) == null }
@@ -134,7 +145,8 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
     .mapNotNull { thread ->
       val hasFailed = thread.text("status") == "failed"
       val isDone = thread.text("status") == "completed" &&
-        !thread.optBoolean("latestRunStopRequested") && !thread.optBoolean("latestRunQuiet")
+        !thread.optBoolean("latestRunStopRequested") && !thread.optBoolean("latestRunQuiet") &&
+        !isSnoozed(thread)
       Ended(
         environmentId,
         thread.getString("id"),
@@ -151,13 +163,17 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
   /** What the [thread] needs from the user, by the same rules: a request, or work that waits. */
   private fun need(thread: JSONObject): JSONObject? {
     val request = thread.optJSONObject("pendingRuntimeRequest")?.takeIf {
-      val isForUser = it.optBoolean("userOnly") || it.text("kind") != QUESTION
-      // The agent that started a subagent answers its questions.
+      // The agent that started a subagent answers its questions, and what it wanted to do is over
+      // with its run.
+      val isForUser = if (it.text("kind") == QUESTION) {
+        it.optBoolean("userOnly")
+      } else {
+        thread.text("activityRunStatus") != null
+      }
       it.text("kind") !in OTHER_KINDS && (isForUser || !isSubagent(thread))
     }
     if (request != null) return request
-    return thread.optJSONArray("pendingBackgroundTasks").objects()
-      .filter { it.optBoolean("needsUserAction") }
+    return marks(thread)
       .map {
         val since = it.text("needsUserActionAt").orEmpty()
         JSONObject()
@@ -168,13 +184,51 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
       .maxByOrNull { it.getString("createdAt") + it.getString("id") }
   }
 
+  /** Work in the background that only the user can end. */
+  private fun marks(thread: JSONObject) = thread.optJSONArray("pendingBackgroundTasks").objects()
+    .filter { it.optBoolean("needsUserAction") }
+
+  /**
+   * Whether the user put the [thread] off and nothing that came up since calls for them, by the
+   * rules of `effectiveSnoozed` in packages/client-runtime.
+   */
+  private fun isSnoozed(thread: JSONObject): Boolean {
+    val until = thread.time("snoozedUntil")
+    // What a subagent needs is asked of the user all the same.
+    return until != null && until > Instant.now() && !isSubagent(thread) &&
+      !hasNews(thread, thread.time("snoozedAt"))
+  }
+
+  private fun hasNews(thread: JSONObject, since: Instant?): Boolean {
+    val request = thread.optJSONObject("pendingRuntimeRequest")
+    val asks = marks(thread).map { it.time("needsUserActionAt") } +
+      listOfNotNull(request).map { it.time("createdAt") }
+    val asked = asks.filterNotNull().maxOrNull()
+    val hasFailed = statusOf(thread) == "failed"
+    // Older environments do not say when it failed.
+    val end = if (thread.has("latestRunCompletedAt")) "latestRunCompletedAt" else "updatedAt"
+    val failed = thread.time(end)
+    return when {
+      request != null && request.text("kind") != QUESTION -> true
+      thread.optInt("pendingGuestMessageCount") > 0 -> true
+      since == null -> asks.isNotEmpty() || hasFailed
+      // One without a time may be new.
+      asks.isNotEmpty() && (asked == null || asked > since) -> true
+      else -> hasFailed && failed != null && failed > since
+    }
+  }
+
+  private fun statusOf(thread: JSONObject) =
+    thread.text("activityRunStatus") ?: thread.text("status")
+
   private fun isBusy(thread: JSONObject): Boolean {
-    val status = thread.text("activityRunStatus") ?: thread.text("status")
+    val status = statusOf(thread)
     if (status != "completed") return status in BUSY
     return thread.optJSONArray("pendingBackgroundTasks").objects().any { task ->
       val kind = task.text("kind")
       val wakes = kind == "monitor" && thread.optBoolean("latestRunBackgroundWake") &&
-        !task.getString("taskId").startsWith("pull-request-watch:")
+        !task.getString("taskId").startsWith("pull-request-watch:") &&
+        thread.text("settledOverride") != "settled"
       task.optBoolean("awaited") || kind !in BACKGROUND || wakes
     }
   }
@@ -193,6 +247,3 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
 /** Blocks its thread. */
 internal fun EnvironmentClient.shell() =
   Shell(environmentId, read(listOf("shell"), "threads", "omitIdleSubagents", "omitOlderSettled"))
-
-/** Blocks its thread. */
-internal fun EnvironmentClient.waiting(): List<Waiting> = shell().waiting()

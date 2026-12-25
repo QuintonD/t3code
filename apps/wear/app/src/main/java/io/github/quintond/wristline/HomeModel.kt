@@ -103,7 +103,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
     constructor(shell: Shell) : this(
       shell.waiting(),
       shell.working(),
-      isActive = shell.waiting().any { !it.isStale() } || shell.busy().isNotEmpty()
+      isActive = shell.waiting().any { !it.isStale() } || shell.isActive()
     )
   }
 }
