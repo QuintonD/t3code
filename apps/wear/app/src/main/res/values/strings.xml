@@ -57,7 +57,7 @@
   <string name="start_thread">Start thread</string>
   <string name="recorded_at">Recorded %1$s</string>
   <string name="delete_recording">Delete recording</string>
-  <string name="delete_question">Delete this recording? It was not sent.</string>
+  <string name="delete_question">Delete this recording for good?</string>
   <string name="delete">Delete</string>
   <string name="send_transcribing">Turning speech into text</string>
   <string name="send_starting">Starting the thread</string>
