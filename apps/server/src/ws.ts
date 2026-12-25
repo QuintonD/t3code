@@ -12,6 +12,7 @@ import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   extractKeybindingOverrides,
 } from "@t3tools/shared/keybindings";
+import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -151,6 +152,7 @@ import {
   HttpServerRespondable,
   HttpServerResponse,
 } from "effect/http";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
@@ -338,6 +340,7 @@ import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { failEnvironmentAuthInvalid, failEnvironmentInternal } from "./auth/http.ts";
 import { isDirectRouteRequest, isTailscalePeerRequest } from "./auth/utils.ts";
+import { API_MAX_BODY_BYTES } from "./http.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as RelayClient from "@t3tools/shared/relayClient";
@@ -1288,6 +1291,14 @@ const TERMINAL_WS_RPC_TAGS = [
   WS_METHODS.subscribeTerminalMetadata,
 ] as const;
 export const TerminalWsRpcGroup = pickServerWsRpcGroup(TERMINAL_WS_RPC_TAGS);
+
+// Methods with one answer only: a stream would never complete the HTTP response.
+export const HttpRpcGroup = pickServerWsRpcGroup([
+  WS_METHODS.serverGetConfig,
+  WS_METHODS.vcsListRefs,
+  ORCHESTRATION_V2_WS_METHODS.launchThread,
+  ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+]);
 
 const EXTRACTED_WS_RPC_TAGS = new Set<string>([
   ...SERVER_CONFIG_WS_RPC_TAGS,
@@ -5067,6 +5078,74 @@ export interface WsConnectionContext {
   readonly middleware: Layer.Layer<RpcScopeAuthorization | RpcInstrumentation.RpcInstrumentation>;
 }
 
+/** Authenticates the request and collects what the RPC handlers need to know of its client. */
+const openRpcConnection =
+  /* Request instrumentation already owns the span; keep this helper in that context. */
+  Effect.fnUntraced(function* (
+    request: HttpServerRequest.HttpServerRequest,
+    url: URL,
+    authenticate: ReturnType<EnvironmentAuth.EnvironmentAuth["Service"]["authenticateHttpRequest"]>,
+  ) {
+    const analytics = yield* AnalyticsService.AnalyticsService;
+    const session = yield* authenticate.pipe(
+      Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+        failEnvironmentAuthInvalid(
+          EnvironmentAuth.serverAuthCredentialReason(error),
+          EnvironmentAuth.serverAuthDpopFailureReason(error),
+          EnvironmentAuth.serverAuthCredentialFailureReason(error),
+        ),
+      ),
+      Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+        failEnvironmentInternal("internal_error", error),
+      ),
+    );
+    const clientAnalyticsProps = readClientAnalyticsProps(request);
+    yield* analytics.recordOwners(readClientOwners(request), "client");
+    const middleware = Layer.merge(
+      RpcAuthorization.layer(session.scopes, (method, payload) => {
+        // Anonymous product signal: the feature and its enum variant,
+        // credited to the connecting client's surface only.
+        const usage = featureUsage(method, payload);
+        return usage === undefined
+          ? Effect.void
+          : analytics
+              .record("feature.used", {
+                ...usage,
+                ...(clientAnalyticsProps.surface === undefined
+                  ? {}
+                  : { surface: clientAnalyticsProps.surface }),
+              })
+              .pipe(Effect.ignore);
+      }),
+      RpcInstrumentation.makeRpcInstrumentationLayer({
+        userAgent: request.headers["user-agent"],
+        surface: clientAnalyticsProps.surface,
+      }),
+    );
+    return {
+      session,
+      clientAnalyticsProps,
+      settingsClient: readSettingsClient(url),
+      directFileAttachments: isDirectRouteRequest(request)
+        ? {
+            maxUploadBytes: PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
+            ...(isTailscalePeerRequest(request) ? { tailscalePeer: true as const } : {}),
+          }
+        : undefined,
+      middleware,
+    } satisfies WsConnectionContext;
+  });
+
+const incompatibleProtocolResponse = () =>
+  HttpServerResponse.jsonUnsafe(
+    {
+      code: "orchestration_protocol_incompatible",
+      message: `Update this client to one that supports orchestration protocol ${ORCHESTRATION_PROTOCOL_VERSION}.`,
+      orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
+    },
+    { status: 426 },
+  );
+
 export const makeWsRoute = <E, R>(
   startRpcServer: (
     connection: WsConnectionContext,
@@ -5083,72 +5162,23 @@ export const makeWsRoute = <E, R>(
       const request = yield* HttpServerRequest.HttpServerRequest;
       const url = requestUrl(request);
       if (Option.isNone(url) || !hasCompatibleOrchestrationProtocol(url.value)) {
-        return HttpServerResponse.jsonUnsafe(
-          {
-            code: "orchestration_protocol_incompatible",
-            message: `Update this client to one that supports orchestration protocol ${ORCHESTRATION_PROTOCOL_VERSION}.`,
-            orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
-          },
-          { status: 426 },
-        );
+        return incompatibleProtocolResponse();
       }
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const sessions = yield* SessionStore.SessionStore;
-      const analytics = yield* AnalyticsService.AnalyticsService;
-      const session = yield* serverAuth.authenticateWebSocketUpgrade(request, "rpc").pipe(
-        Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
-          failEnvironmentAuthInvalid(
-            EnvironmentAuth.serverAuthCredentialReason(error),
-            EnvironmentAuth.serverAuthDpopFailureReason(error),
-            EnvironmentAuth.serverAuthCredentialFailureReason(error),
-          ),
-        ),
-        Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
-          failEnvironmentInternal("internal_error", error),
-        ),
+      const connection = yield* openRpcConnection(
+        request,
+        url.value,
+        serverAuth.authenticateWebSocketUpgrade(request, "rpc"),
       );
+      const { session } = connection;
       // Desktop bootstrap sessions connect to their own backend, including same-machine WSL.
       if (session.subject === "desktop-bootstrap") {
         delete NodeHttpServerRequest.toIncomingMessage(request).headers["sec-websocket-extensions"];
       }
-      const clientAnalyticsProps = readClientAnalyticsProps(request);
-      yield* analytics.recordOwners(readClientOwners(request), "client");
       const ackWindow = parseSocketAckWindow(
         url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
       );
-      const middleware = Layer.merge(
-        RpcAuthorization.layer(session.scopes, (method, payload) => {
-          // Anonymous product signal: the feature and its enum variant,
-          // credited to the connecting client's surface only.
-          const usage = featureUsage(method, payload);
-          return usage === undefined
-            ? Effect.void
-            : analytics
-                .record("feature.used", {
-                  ...usage,
-                  ...(clientAnalyticsProps.surface === undefined
-                    ? {}
-                    : { surface: clientAnalyticsProps.surface }),
-                })
-                .pipe(Effect.ignore);
-        }),
-        RpcInstrumentation.makeRpcInstrumentationLayer({
-          userAgent: request.headers["user-agent"],
-          surface: clientAnalyticsProps.surface,
-        }),
-      );
-      const connection: WsConnectionContext = {
-        session,
-        clientAnalyticsProps,
-        settingsClient: readSettingsClient(url.value),
-        directFileAttachments: isDirectRouteRequest(request)
-          ? {
-              maxUploadBytes: PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
-              ...(isTailscalePeerRequest(request) ? { tailscalePeer: true as const } : {}),
-            }
-          : undefined,
-        middleware,
-      };
       const rpcWebSocketHttpEffect = yield* Effect.gen(function* () {
         const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
         yield* startRpcServer(connection).pipe(
@@ -5195,6 +5225,51 @@ export const makeWsRoute = <E, R>(
     ),
   );
 
+/**
+ * Requests and their answers as JSON, for clients whose platform refuses WebSockets, such as
+ * watchOS. Handlers, scopes and instrumentation are those of `/ws`.
+ */
+export const makeHttpRpcRoute = <E, R>(
+  startRpcServer: (
+    connection: WsConnectionContext,
+  ) => Effect.Effect<
+    unknown,
+    E,
+    R | RpcServer.Protocol | RpcSerialization.RpcSerialization | Scope.Scope
+  >,
+) =>
+  HttpRouter.add(
+    "POST",
+    "/api/rpc",
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const url = requestUrl(request);
+      if (Option.isNone(url) || !hasCompatibleOrchestrationProtocol(url.value)) {
+        return incompatibleProtocolResponse();
+      }
+      const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+      const connection = yield* openRpcConnection(
+        request,
+        url.value,
+        serverAuth.authenticateHttpRequest(request),
+      );
+      return yield* Effect.gen(function* () {
+        const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffect();
+        yield* startRpcServer(connection).pipe(
+          Effect.provideService(RpcServer.Protocol, protocol),
+          Effect.forkScoped,
+        );
+        return yield* httpEffect;
+      }).pipe(Effect.provide(RpcSerialization.layerJson));
+    }).pipe(
+      Effect.catchTags({
+        EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
+        EnvironmentInternalError: HttpServerRespondable.toResponse,
+      }),
+      Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(API_MAX_BODY_BYTES)),
+    ),
+  );
+
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
@@ -5212,64 +5287,62 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
-    return makeWsRoute((connection) =>
-      RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
-        Effect.provide(
-          Layer.merge(
-            connection.middleware,
-            Layer.unwrap(
-              Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
-                layerWsRpc(
-                  connection.session,
-                  connection.clientAnalyticsProps,
-                  serverBrowser,
-                  reportProfiles,
-                  connection.settingsClient,
-                  connection.directFileAttachments,
-                ),
+    const provideHandlers = (connection: WsConnectionContext) =>
+      Effect.provide(
+        Layer.merge(
+          connection.middleware,
+          Layer.unwrap(
+            Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
+              layerWsRpc(
+                connection.session,
+                connection.clientAnalyticsProps,
+                serverBrowser,
+                reportProfiles,
+                connection.settingsClient,
+                connection.directFileAttachments,
               ),
-            ).pipe(
-              // Handler-context reporters see only request defects, not server-wide defects.
-              Layer.provide(DefectReporter.layer),
-              Layer.provide(AcpRegistrySessions.layer),
-              Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
-              // Installs outlive the connection that started them and lock across clients.
-              Layer.provide(
-                Layer.succeed(
-                  ProviderMaintenanceRunner.ProviderMaintenanceRunner,
-                  providerMaintenanceRunner,
-                ),
+            ),
+          ).pipe(
+            // Handler-context reporters see only request defects, not server-wide defects.
+            Layer.provide(DefectReporter.layer),
+            Layer.provide(AcpRegistrySessions.layer),
+            Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+            // Installs outlive the connection that started them and lock across clients.
+            Layer.provide(
+              Layer.succeed(
+                ProviderMaintenanceRunner.ProviderMaintenanceRunner,
+                providerMaintenanceRunner,
               ),
-              Layer.provide(Layer.succeed(NpmRelease.NpmRelease, npmRelease)),
-              Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
-              // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
-              Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
-              Layer.provide(Layer.succeed(IssueService.IssueService, issues)),
-              Layer.provide(Layer.succeed(ThreadIssueService.ThreadIssueService, threadIssues)),
-              Layer.provide(
-                Layer.succeed(IssueTrackerConnections.IssueTrackerConnections, issueTrackers),
+            ),
+            Layer.provide(Layer.succeed(NpmRelease.NpmRelease, npmRelease)),
+            Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
+            // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
+            Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
+            Layer.provide(Layer.succeed(IssueService.IssueService, issues)),
+            Layer.provide(Layer.succeed(ThreadIssueService.ThreadIssueService, threadIssues)),
+            Layer.provide(
+              Layer.succeed(IssueTrackerConnections.IssueTrackerConnections, issueTrackers),
+            ),
+            Layer.provide(OtlpEndpointCheck.layer),
+            Layer.provide(
+              Layer.succeed(
+                PullRequestReviewGuideService.PullRequestReviewGuideService,
+                reviewGuides,
               ),
-              Layer.provide(OtlpEndpointCheck.layer),
-              Layer.provide(
-                Layer.succeed(
-                  PullRequestReviewGuideService.PullRequestReviewGuideService,
-                  reviewGuides,
-                ),
-              ),
-              Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
-              Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
-              Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
-              Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
-              Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
-              Layer.provide(
-                SourceControlDiscovery.layer.pipe(
-                  Layer.provide(
-                    SourceControlProviderRegistry.layer.pipe(
-                      Layer.provide(SourceControlBuiltInDrivers.layer),
-                      Layer.provideMerge(GitVcsDriver.layer),
-                      Layer.provide(
-                        VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer)),
-                      ),
+            ),
+            Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
+            Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
+            Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
+            Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
+            Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+            Layer.provide(
+              SourceControlDiscovery.layer.pipe(
+                Layer.provide(
+                  SourceControlProviderRegistry.layer.pipe(
+                    Layer.provide(SourceControlBuiltInDrivers.layer),
+                    Layer.provideMerge(GitVcsDriver.layer),
+                    Layer.provide(
+                      VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer)),
                     ),
                   ),
                 ),
@@ -5277,6 +5350,13 @@ export const layer = Layer.unwrap(
             ),
           ),
         ),
+      );
+    return Layer.merge(
+      makeWsRoute((connection) =>
+        RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(provideHandlers(connection)),
+      ),
+      makeHttpRpcRoute((connection) =>
+        RpcServer.make(HttpRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(provideHandlers(connection)),
       ),
     );
   }),

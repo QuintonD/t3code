@@ -87,7 +87,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { Headers, HttpRouter, HttpServer } from "effect/http";
+import { Headers, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
 import * as Context from "effect/Context";
 import * as Ws from "./ws.ts";
 import { type Rpc, RpcGroup, RpcMessage, RpcSerialization, RpcServer } from "effect/rpc";
@@ -1731,6 +1731,92 @@ it.live.each([
     );
     assert.equal(socket.extensions, extensions);
   }).pipe(Effect.scoped),
+);
+
+it.live("answers a single RPC over HTTP within the scopes of its session", () =>
+  Effect.gen(function* () {
+    const services = Layer.mergeAll(
+      overrideService(EnvironmentAuth.EnvironmentAuth, {
+        authenticateHttpRequest: (request) =>
+          request.headers.authorization === undefined
+            ? Effect.fail(new EnvironmentAuth.ServerAuthMissingCredentialError({}))
+            : Effect.succeed({
+                sessionId: AuthSessionId.make("http-rpc-test"),
+                subject: "one-time-token",
+                method: "bearer-access-token",
+                scopes: [AuthOrchestrationReadScope],
+              }),
+      }),
+      AnalyticsService.layer.pipe(
+        Layer.provide(
+          ManagedPolicy.layerTest({
+            schemaVersion: 1,
+            organization: "Test",
+            limits: { telemetry: false },
+          }),
+        ),
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ).pipe(Layer.provide(Layer.fresh(layerConfigSources)));
+    const refs = {
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: false,
+      nextCursor: null,
+      totalCount: 0,
+    };
+    const handlers = Ws.HttpRpcGroup.toLayer({
+      [WS_METHODS.serverGetConfig]: () => Effect.die("not asked"),
+      [WS_METHODS.vcsListRefs]: () => Effect.succeed(refs),
+      [ORCHESTRATION_V2_WS_METHODS.launchThread]: () => Effect.die("must not run"),
+      [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: () => Effect.die("must not run"),
+    });
+    const route = Ws.makeHttpRpcRoute((connection) =>
+      RpcServer.make(Ws.HttpRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
+        Effect.provide(Layer.merge(handlers, connection.middleware)),
+      ),
+    );
+    const post = (tag: string, payload: unknown, headers: Record<string, string>) =>
+      HttpClientRequest.post("/api/rpc", {
+        urlParams: { [ORCHESTRATION_PROTOCOL_QUERY_PARAM]: ORCHESTRATION_PROTOCOL_VERSION },
+        headers,
+      }).pipe(
+        HttpClientRequest.bodyJsonUnsafe({ _tag: "Request", id: "1", tag, payload, headers: [] }),
+        HttpClient.execute,
+        Effect.flatMap((response) =>
+          Effect.map(response.json, (body) => ({ status: response.status, body })),
+        ),
+      );
+    const signedIn = { authorization: "Bearer test" };
+
+    yield* Effect.gen(function* () {
+      const unsigned = yield* post(WS_METHODS.vcsListRefs, { cwd: "/repo" }, {});
+      assert.equal(unsigned.status, 401);
+      assert.deepEqual(yield* post(WS_METHODS.vcsListRefs, { cwd: "/repo" }, signedIn), {
+        status: 200,
+        body: [{ _tag: "Exit", requestId: "1", exit: { _tag: "Success", value: refs } }],
+      });
+      const launch = {
+        commandId: "command:http",
+        threadId: "thread:http",
+        projectId: "project:http",
+        title: "HTTP",
+        modelSelection: { instanceId: "codex", model: "gpt" },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+        workspaceStrategy: { type: "root" },
+      };
+      const refused = yield* post(ORCHESTRATION_V2_WS_METHODS.launchThread, launch, signedIn);
+      assert.include(JSON.stringify(refused.body), "EnvironmentAuthorizationError");
+    }).pipe(
+      Effect.provide(
+        HttpRouter.serve(route, { disableListenLog: true }).pipe(
+          Layer.provideMerge(NodeHttpServer.layerTest),
+          Layer.provide(services),
+        ),
+      ),
+    );
+  }),
 );
 
 it.effect.each([
