@@ -55,6 +55,8 @@ internal class ThreadModel(
   /** Why the environment did not take the last message. It stays until the user sends another. */
   @Volatile private var refusal: String? = null
 
+  private val notice = UnsentNotice(application, unsent)
+
   init {
     unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
   }
@@ -70,10 +72,41 @@ internal class ThreadModel(
     if (asksToSend) send(message)
   }
 
+  fun onScreen(isOnScreen: Boolean) {
+    notice.onScreen(isOnScreen)
+    if (!isOnScreen) return
+    if (notice.isGone) forgetUnsent()
+    load()
+  }
+
+  fun onRead() = notice.onRead()
+
+  /** Another screen has sent or deleted it, and what is said of it here is no longer true. */
+  private fun forgetUnsent() {
+    if (refusal == null && state !is ThreadState.Unsure && state !is ThreadState.Held) return
+    refusal = null
+    state = ThreadState.Loading
+  }
+
+  private fun problemOf(state: ThreadState): String? {
+    val app = getApplication<Application>()
+    // The thread may be unreadable after it.
+    refusal?.let { return app.getString(R.string.send_answered, it) }
+    return when (state) {
+      is ThreadState.Unsure -> app.getString(state.problem)
+      is ThreadState.Held -> app.getString(R.string.reply_unsent)
+      is ThreadState.Failed -> app.getString(state.problem)
+      else -> null
+    }
+  }
+
   /** Shows what is known already until the new is there. */
   fun load() {
     (state as? ThreadState.Held)?.let(::recheck)
-    if (state is ThreadState.Failed) state = ThreadState.Loading
+    if (state is ThreadState.Failed) {
+      notice.onRead()
+      state = ThreadState.Loading
+    }
     val before = state
     if (before !is ThreadState.Open && before != ThreadState.Loading) return
     thread {
@@ -118,6 +151,8 @@ internal class ThreadModel(
     }
     state = ThreadState.Sending
     refusal = null
+    notice.onSend(recording)
+    FollowService.beginSend(getApplication())
     thread {
       // One that may have arrived goes first, because the environment knows only its own IDs.
       val sent = ReplyTo.of(recording)?.sent?.let { FollowUp(it, recording) }
@@ -125,6 +160,8 @@ internal class ThreadModel(
       main.post {
         SendModel.release(recording)
         state = next
+        notice.onEnd(problemOf(next))
+        FollowService.endSend(getApplication())
       }
     }
   }

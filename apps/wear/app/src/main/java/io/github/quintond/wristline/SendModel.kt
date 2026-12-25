@@ -71,6 +71,7 @@ internal class SendModel private constructor(application: Application, val recor
 
   /** The user knows that the reply may have arrived. */
   private var isWarned = false
+  private val notice = UnsentNotice(application, recording)
   private val names = Names(application)
   private val choices = application.getSharedPreferences("destination", Context.MODE_PRIVATE)
   private val main = Handler(Looper.getMainLooper())
@@ -81,6 +82,23 @@ internal class SendModel private constructor(application: Application, val recor
       !recording.exists() -> state = SendState.Gone
       saved.exists() -> sendAgain()
       else -> ReplyTo.of(recording)?.let(::offerReply) ?: chooseLast()
+    }
+  }
+
+  fun onScreen(isOnScreen: Boolean) {
+    notice.onScreen(isOnScreen)
+    val isSettled = state is SendState.Working || state == SendState.Started
+    if (isOnScreen && notice.isGone && !isSettled) state = SendState.Gone
+  }
+
+  fun onRead() = notice.onRead()
+
+  private fun problemOf(state: SendState): String? {
+    val app = getApplication<Application>()
+    return when (state) {
+      is SendState.Choose -> state.problem?.let(app::getString)
+      is SendState.Unsure -> app.getString(state.problem, state.answer.orEmpty())
+      else -> null
     }
   }
 
@@ -103,6 +121,7 @@ internal class SendModel private constructor(application: Application, val recor
   }
 
   fun show(next: SendState) {
+    notice.onRead()
     if (state !is SendState.Working) state = next
   }
 
@@ -188,6 +207,7 @@ internal class SendModel private constructor(application: Application, val recor
 
   /** Another screen for the same recording may be sending it, or have tried or done so already. */
   private fun whenFree(action: () -> Unit) {
+    notice.onRead()
     val reply = ReplyTo.of(recording)
     when {
       recording in claimed -> show(SendState.Elsewhere)
@@ -214,13 +234,17 @@ internal class SendModel private constructor(application: Application, val recor
   private fun work(@StringRes step: Int, action: () -> SendState) {
     state = SendState.Working(step)
     claimed += recording
+    notice.onSend(recording)
     working[recording] = this
+    FollowService.beginSend(getApplication())
     thread {
       val next = action()
       main.post {
         working.remove(recording)
         release(recording)
         state = next
+        notice.onEnd(problemOf(next))
+        FollowService.endSend(getApplication())
       }
     }
   }

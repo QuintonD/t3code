@@ -1,6 +1,7 @@
 package io.github.quintond.wristline
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -44,9 +45,15 @@ private val LIMIT = 5.hours.inWholeMilliseconds
 /** The longest that one connection or one look at a request may keep the watch awake. */
 private val AWAKE = 1.minutes.inWholeMilliseconds
 
+/** Longer than the slowest upload, turning it into text, and starting the thread together. */
+private val SENDING = 15.minutes.inWholeMilliseconds
+
 /**
  * Tells the user when an agent needs them or ends. T3 Code's own alerts cannot reach this app, so
  * it keeps a connection to each environment, but only while an agent on any works or waits.
+ *
+ * It also runs while the app sends something. Android freezes an app without a service seconds after
+ * the user leaves it, and cuts its connections.
  */
 class FollowService : Service() {
   private val main = Handler(Looper.getMainLooper())
@@ -55,6 +62,7 @@ class FollowService : Service() {
   private var startedAt = 0L
   private var said: String? = null
   private val checks = AlarmManager.OnAlarmListener { check() }
+  private val sendLock by lazy { lock("send") }
 
   /** Nothing can be read while the watch is locked, because the key of the sign-in is too. */
   private val unlocks = object : BroadcastReceiver() {
@@ -82,16 +90,36 @@ class FollowService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == STOP) {
-      stopSelf()
-    } else {
-      follow(
+    when (intent?.action) {
+      STOP -> end()
+      SEND -> hold(startId)
+      else -> follow(
         intent?.getStringExtra(ENVIRONMENT),
         intent?.getStringExtra(THREAD),
         intent?.getLongExtra(SEQUENCE, 0) ?: 0
       )
     }
-    return START_STICKY
+    return if (isRunning) START_STICKY else START_NOT_STICKY
+  }
+
+  /** Keeps the app and the watch going until nothing is being sent any more. */
+  private fun hold(startId: Int) {
+    val isHeld = isRunning || showSending()
+    if (isHeld && sends > 0) {
+      sendLock.acquire(SENDING)
+      return
+    }
+    if (sendLock.isHeld) sendLock.release()
+    // Not if the next one has begun already.
+    if (!isRunning) stopSelf(startId)
+  }
+
+  /** Without it Android may cut the sending off once the user leaves, but the recording stays. */
+  private fun showSending() = try {
+    show(getString(R.string.sending), notices::sending)
+    true
+  } catch (_: IllegalStateException) {
+    false
   }
 
   /** The agent of [threadId] may end before the first look at its environment. */
@@ -117,16 +145,32 @@ class FollowService : Service() {
     check()
   }
 
-  override fun onTimeout(startId: Int, fgsType: Int) = stop(R.string.follow_limit)
+  /** Android ends the app if this then goes on, even to send. */
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    if (isRunning) notices.showStopped(getString(R.string.follow_limit))
+    stopSelf()
+  }
 
   override fun onDestroy() {
     unregisterReceiver(unlocks)
+    unfollow()
+    if (sendLock.isHeld) sendLock.release()
+    isUp = false
+    super.onDestroy()
+  }
+
+  private fun unfollow() {
     getSystemService(AlarmManager::class.java).cancel(checks)
     links.values.forEach(Link::close)
     links.clear()
     notices.clearWaiting()
     isRunning = false
-    super.onDestroy()
+  }
+
+  /** Ends the alerts, but not what is being sent. */
+  private fun end() {
+    unfollow()
+    if (sends == 0 || !showSending()) stopSelf()
   }
 
   /**
@@ -154,32 +198,37 @@ class FollowService : Service() {
 
   /** Ends this once no computer needs it, and names those whose agents may still be at work. */
   private fun endsIdle(now: Long): Boolean {
-    if (!links.values.all { it.isIdle(now) }) return false
+    if (sends > 0 || !links.values.all { it.isIdle(now) }) return false
     for (link in links.values.filter(Link::isMissed)) notices.showStopped(link.missed)
     stopSelf()
     return true
   }
 
-  private fun say(text: String) {
+  private fun say(text: String) = show(text) { notices.following(text) }
+
+  private fun show(text: String, notice: () -> Notification) {
     if (text == said) return
     ServiceCompat.startForeground(
       this,
       Notices.FOLLOWING,
-      notices.following(text),
+      notice(),
       ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
     )
     said = text
+    isUp = true
   }
 
   private fun stop(@StringRes reason: Int) {
     notices.showStopped(getString(reason))
-    stopSelf()
+    end()
   }
 
+  private fun lock(name: String) = getSystemService(PowerManager::class.java)
+    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:$name")
+    .apply { setReferenceCounted(false) }
+
   private fun <T> awake(action: () -> T): T {
-    val lock = getSystemService(PowerManager::class.java)
-      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:follow")
-    lock.setReferenceCounted(false)
+    val lock = lock("follow")
     lock.acquire(AWAKE)
     return try {
       action()
@@ -342,7 +391,7 @@ class FollowService : Service() {
         problem != null -> {
           end()
           notices.showStopped("$name: ${getString(problem)}")
-          if (links.isEmpty()) stopSelf()
+          if (links.isEmpty()) this@FollowService.end()
         }
         // Any other waits for the next check, or a computer that hangs up would be asked for ever.
         wasSteady -> connect()
@@ -496,12 +545,45 @@ class FollowService : Service() {
 
   companion object {
     internal const val STOP = "stop"
+    private const val SEND = "send"
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val SEQUENCE = "sequence"
 
     internal var isRunning by mutableStateOf(false)
       private set
+
+    /** Whether it keeps the app in the foreground, to follow or only to send. */
+    @Volatile private var isUp = false
+
+    /** How many things are being sent. Only for the main thread. */
+    private var sends = 0
+
+    /** Before the first request of what the user sends, and each time with one [endSend] after it. */
+    fun beginSend(context: Context) {
+      sends++
+      hold(context)
+    }
+
+    fun endSend(context: Context) {
+      sends--
+      if (isUp) hold(context)
+    }
+
+    private fun hold(context: Context) = try {
+      launch(context, Intent(context, FollowService::class.java).setAction(SEND))
+    } catch (_: IllegalStateException) {
+      // The user has left the app already.
+    }
+
+    /** Android lets an app in the background talk to its service, but not start one like this. */
+    private fun launch(context: Context, intent: Intent) {
+      if (isUp) {
+        context.startService(intent)
+      } else {
+        ContextCompat.startForegroundService(context, intent)
+      }
+    }
 
     /**
      * Does nothing without the permission to notify, which only a screen can ask for. [threadId]
@@ -515,7 +597,7 @@ class FollowService : Service() {
     ) {
       if (!Notices.allowed(context) || Pairings(context).all().isEmpty()) return
       try {
-        ContextCompat.startForegroundService(
+        launch(
           context,
           Intent(context, FollowService::class.java)
             .putExtra(ENVIRONMENT, environmentId)
@@ -529,7 +611,7 @@ class FollowService : Service() {
     }
 
     internal fun stop(context: Context) {
-      context.stopService(Intent(context, FollowService::class.java))
+      context.startService(Intent(context, FollowService::class.java).setAction(STOP))
     }
   }
 }

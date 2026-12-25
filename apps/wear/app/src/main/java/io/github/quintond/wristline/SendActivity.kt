@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -46,14 +47,20 @@ class SendActivity : ComponentActivity() {
     viewModelFactory { initializer { SendModel.of(application, recording) } }
   }
 
+  private val question = NotifyQuestion(this) { model.state == SendState.Started }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     setContent {
+      if (model.state is SendState.Working) LaunchedEffect(Unit) { question.ask() }
       WristlineTheme {
         SendScreen(
           model,
           onDone = ::finish,
-          onPair = { startActivity(Intent(this, PairActivity::class.java)) },
+          onPair = {
+            model.onRead()
+            startActivity(Intent(this, PairActivity::class.java))
+          },
           onReply = {
             startActivity(
               if (it.asked == null) {
@@ -73,14 +80,31 @@ class SendActivity : ComponentActivity() {
     lifecycleScope.launch { snapshotFlow { model.state }.drop(1).collect { closeIfDone() } }
   }
 
+  /** Another recording, from its notification. */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    if (intent.getStringExtra(RECORDING) == model.recording.path) return
+    super.finish()
+    startActivity(intent)
+  }
+
   override fun onResume() {
     super.onResume()
+    // Not in onStart, which comes before a new intent: this one's failure is not seen then.
+    model.onScreen(true)
     model.lookForPairing()
   }
 
   override fun onStop() {
     super.onStop()
+    if (!isChangingConfigurations) model.onScreen(false)
     closeIfDone()
+  }
+
+  /** For Done and Back, but not when a notification brings another recording. */
+  override fun finish() {
+    model.onRead()
+    super.finish()
   }
 
   /** Left open, it would lie below the next recording and look like that one's end. */
@@ -89,7 +113,7 @@ class SendActivity : ComponentActivity() {
       SendState.Started, SendState.Gone, SendState.Elsewhere -> true
       else -> false
     }
-    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val isLeft = !question.isOpen && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
@@ -97,7 +121,10 @@ class SendActivity : ComponentActivity() {
     private const val RECORDING = "recording"
 
     fun intent(context: Context, recording: File): Intent =
-      Intent(context, SendActivity::class.java).putExtra(RECORDING, recording.path)
+      Intent(context, SendActivity::class.java)
+        .putExtra(RECORDING, recording.path)
+        // Android ignores extras when it compares intents, and would open another recording.
+        .setIdentifier(recording.name)
   }
 }
 
@@ -313,10 +340,12 @@ internal fun KeepAwake() {
 
 /** Tells recordings apart, because their words are known only once they are sent. */
 @Composable
-internal fun recordedAt(recording: File) = stringResource(
+internal fun recordedAt(recording: File) = recordedAt(LocalContext.current, recording)
+
+internal fun recordedAt(context: Context, recording: File) = context.getString(
   R.string.recorded_at,
   DateUtils.formatDateTime(
-    LocalContext.current,
+    context,
     recording.nameWithoutExtension.toLong(),
     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL
   )

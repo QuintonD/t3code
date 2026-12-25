@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -51,6 +52,8 @@ class ThreadActivity : ComponentActivity() {
     }
   }
 
+  private val question = NotifyQuestion(this) { model.state == ThreadState.Sent }
+
   private var isNew = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,11 +62,15 @@ class ThreadActivity : ComponentActivity() {
     val place = placeOf(this, intent.getStringExtra(ENVIRONMENT)!!, intent.getStringExtra(PROJECT))
     val subject = Subject(intent.getStringExtra(TITLE)!!, place)
     setContent {
+      if (model.state == ThreadState.Sending) LaunchedEffect(Unit) { question.ask() }
       WristlineTheme {
         ThreadScreen(
           model,
           subject,
-          onAsk = { startActivity(AskActivity.intent(this, waitingFor(it), it.requestId)) },
+          onAsk = {
+            model.onRead()
+            startActivity(AskActivity.intent(this, waitingFor(it), it.requestId))
+          },
           onSay = ::listen,
           onDone = ::finish
         )
@@ -77,17 +84,24 @@ class ThreadActivity : ComponentActivity() {
 
   override fun onStart() {
     super.onStart()
-    model.load()
+    model.onScreen(true)
   }
 
   override fun onStop() {
     super.onStop()
+    if (!isChangingConfigurations) model.onScreen(false)
     closeIfSent()
+  }
+
+  /** For Done and Back, but not when Android removes this screen for that of a notification. */
+  override fun finish() {
+    model.onRead()
+    super.finish()
   }
 
   /** Left open, it would still say "Sent" or "Sent before" when the user comes back for the answer. */
   private fun closeIfSent() {
-    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val isLeft = !question.isOpen && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     val isDone = model.state == ThreadState.Sent || model.state == ThreadState.Gone
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }
@@ -104,6 +118,7 @@ class ThreadActivity : ComponentActivity() {
   )
 
   private fun listen() {
+    model.onRead()
     val replyTo = ReplyTo(
       intent.getStringExtra(ENVIRONMENT)!!,
       intent.getStringExtra(THREAD)!!,

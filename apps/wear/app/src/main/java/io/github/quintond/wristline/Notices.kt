@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import java.io.File
 
 /** What fits the smallest round watch together with a title and buttons. */
 private const val GLANCE_LENGTH = 80
@@ -133,6 +134,21 @@ internal class Notices(private val context: Context) {
   fun clearTooLate(subject: NamedThread, requestId: String) =
     manager.cancel(tag(subject, requestId), TOO_LATE)
 
+  /** What was said in [recording] has not arrived as far as anyone knows, for the reason in [text]. */
+  fun showUnsent(recording: File, text: String) {
+    val replyTo = ReplyTo.of(recording)
+    val open = SendActivity.intent(context, recording)
+    val notice = builder(Channel.ENDED, open)
+      .setContentTitle(replyTo?.title ?: recordedAt(context, recording))
+      .setSubText(replyTo?.run { placeOf(context, environmentId, project) })
+      .say(text)
+      .addAction(0, context.getString(R.string.open), activity(open))
+      .setAutoCancel(true)
+    manager.notify(recording.name, UNSENT, notice.build())
+  }
+
+  fun clearUnsent(recording: File) = manager.cancel(recording.name, UNSENT)
+
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
 
@@ -196,21 +212,31 @@ internal class Notices(private val context: Context) {
     .map { it.tag.removePrefix(tag(environmentId, "")) }
     .toSet()
 
-  /** Shows on the watch face for as long as this app keeps a connection. */
   fun following(text: String): Notification {
     val stop = Intent(context, FollowService::class.java).setAction(FollowService.STOP)
-    val notice = builder(Channel.FOLLOWING, Intent(context, MainActivity::class.java))
-      .setContentTitle(context.getString(R.string.following))
-      .say(text)
-      .setOngoing(true)
-      .setCategory(NotificationCompat.CATEGORY_SERVICE)
-      .addAction(
+    return ongoing(R.string.following) {
+      say(text).addAction(
         0,
         context.getString(R.string.stop),
         PendingIntent.getService(context, 0, stop, PendingIntent.FLAG_IMMUTABLE)
       )
+    }
+  }
+
+  fun sending() = ongoing(R.string.sending)
+
+  /** Shows on the watch face for as long as this app keeps a connection. */
+  private fun ongoing(
+    @StringRes title: Int,
+    more: NotificationCompat.Builder.() -> Unit = {}
+  ): Notification {
+    val notice = builder(Channel.FOLLOWING, Intent(context, MainActivity::class.java))
+      .setContentTitle(context.getString(title))
+      .setOngoing(true)
+      .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .apply(more)
     OngoingActivity.Builder(context, FOLLOWING, notice)
-      .setStatus(Status.forPart(Status.TextPart(context.getString(R.string.following))))
+      .setStatus(Status.forPart(Status.TextPart(context.getString(title))))
       .build()
       .apply(context)
     return notice.build()
@@ -269,6 +295,7 @@ internal class Notices(private val context: Context) {
     private const val STOPPED = 4
     private const val AWAY = 5
     private const val TOO_LATE = 6
+    private const val UNSENT = 7
 
     fun allowed(context: Context) =
       NotificationManagerCompat.from(context).areNotificationsEnabled()

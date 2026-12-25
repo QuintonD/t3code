@@ -99,6 +99,7 @@
   <string name="no_words_yet">The agent has not said anything yet.</string>
   <string name="only_code">Only code. Read it in T3 Code.</string>
   <string name="reply_held">The agent needs an answer first. Your reply reaches it after that.</string>
+  <string name="reply_unsent">Your reply was not sent. The agent needs an answer first.</string>
   <string name="thread_gone">That computer no longer has this thread.</string>
   <string name="needs_you">Needs you</string>
   <string name="has_question">Has a question</string>

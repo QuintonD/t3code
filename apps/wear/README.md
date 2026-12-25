@@ -10,8 +10,9 @@ as 16 kHz mono 16-bit PCM in the app's private storage.
 After Stop it asks where to send the recording. Pick an environment and a project, and **Start
 thread** has the environment turn the recording into text and starts a thread with it. The last
 choice is filled in the next time. The recording stays on the watch until the thread is confirmed
-or you delete it: open **Wristline** and choose **Send recording** to send it later. The environment
-needs a speech model.
+or you delete it: open **Wristline** and choose **Send recording** to send it later. You can leave the
+screen while it is sent. If that fails, a notification says so and opens the recording, unless you
+refused notifications. The environment needs a speech model.
 
 **Wristline** lists the threads that wait for you. Open one to read what the agent asks, then
 **Approve** or **Decline**, or tap or say an answer to its question. A request that was answered
