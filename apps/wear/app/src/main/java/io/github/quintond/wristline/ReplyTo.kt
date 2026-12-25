@@ -74,3 +74,9 @@ internal class ReplyTo(
       File(recording.parentFile, "${recording.nameWithoutExtension}.$EXTENSION")
   }
 }
+
+/** Its words have arrived, or nobody wants them. */
+internal fun discard(recording: File) {
+  recording.delete()
+  ReplyTo.forget(recording)
+}

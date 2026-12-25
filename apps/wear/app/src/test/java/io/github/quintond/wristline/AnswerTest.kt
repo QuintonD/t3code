@@ -149,6 +149,9 @@ class AnswerTest {
     await { model.state != AskState.Loading }
 
     assertEquals(REQUEST, (model.state as AskState.Closed).refusedId)
+    // The second of two taps can come only now.
+    model.retry()
+    assertTrue(model.state is AskState.Closed)
     assertTrue(environment.commands.isEmpty())
   }
 
@@ -331,6 +334,40 @@ class AnswerTest {
     assertFalse(recording.exists())
     val answers = environment.commands.map { it.getJSONObject("answers").getString("name") }
     assertEquals(setOf("Red"), answers.toSet())
+  }
+
+  /** Home would offer them again otherwise. The agent has them from another screen. */
+  @Test fun wordsThatCountedAreForgottenWhenThatIsFoundOutLater() {
+    environment.question = NAME
+    val recording = recorded(replyTo("$REQUEST name"))
+    val (first, same) = List(2) { AskModel(app, subject) }
+    await { first.state is AskState.Open && same.state is AskState.Open }
+    first.answer("Red")
+    await { first.state is AskState.Answered }
+    environment.hidesThreads = true
+    same.answer("Red", recording)
+    await { same.state is AskState.Failed }
+    assertTrue(recording.exists())
+
+    environment.hidesThreads = false
+    same.retry()
+    await { same.state is AskState.Answered }
+    assertFalse(recording.exists())
+    assertNull(ReplyTo.of(recording))
+  }
+
+  /** The next request must not take the place of the one that the user spoke to. */
+  @Test fun tryingAgainAfterALostRecordingStaysWithItsRequest() {
+    environment.question = NAME
+    val model = AskModel(app, subject)
+    await { model.state is AskState.Open }
+    model.answer("Red", recorded().also { it.delete() })
+    await { model.state is AskState.Failed }
+    environment.requestId = "next"
+    model.retry()
+    await { model.state != AskState.Loading }
+
+    assertEquals(REQUEST, (model.state as AskState.Closed).refusedId)
   }
 
   /** The first never arrived, so the last word of the user counts. */

@@ -184,10 +184,7 @@ internal class SendModel private constructor(application: Application, val recor
     chooseLast()
   }
 
-  fun delete() = whenFree {
-    recording.delete()
-    ReplyTo.forget(recording)
-  }
+  fun delete() = whenFree { discard(recording) }
 
   /** Another screen for the same recording may be sending it, or have tried or done so already. */
   private fun whenFree(action: () -> Unit) {

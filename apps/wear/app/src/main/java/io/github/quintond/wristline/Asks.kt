@@ -249,10 +249,7 @@ internal class Answer private constructor(
   }
 
   /** Lets go of its recordings, once it counted. */
-  fun forget() = recordings.forEach {
-    it.delete()
-    ReplyTo.forget(it)
-  }
+  fun forget() = recordings.forEach(::discard)
 
   /** Blocks its thread. */
   fun send(client: EnvironmentClient) {

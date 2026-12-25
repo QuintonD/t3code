@@ -147,8 +147,7 @@ internal class ThreadModel(
         val client = pairings.client(environmentId)
         replyTo?.with(message.command)?.save(message.recording)
         val sequence = message.send(client)
-        message.recording.delete()
-        ReplyTo.forget(message.recording)
+        discard(message.recording)
         FollowService.start(getApplication(), environmentId, threadId, sequence)
         ThreadState.Sent
       } catch (error: AnsweredException) {

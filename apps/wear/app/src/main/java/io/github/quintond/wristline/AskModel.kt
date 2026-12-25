@@ -17,13 +17,14 @@ internal sealed interface AskState {
 
   /**
    * The next try is about the same request, if any, and what the user has just [given] to it, with
-   * the [refusal] of that.
+   * the [refusal] of that. Then the words of the [answer], if they were known, can go.
    */
   class Failed(
     @StringRes val problem: Int,
     val requestId: String? = null,
     val given: Verdict? = null,
-    val refusal: String? = null
+    val refusal: String? = null,
+    val answer: Answer? = null
   ) : AskState
 
   /** [refusal] is why the environment did not take the last answer. */
@@ -98,10 +99,17 @@ internal class AskModel(
   /** Only once for two taps: a second one would not know any more which request it is about. */
   fun retry() {
     val failed = state as? AskState.Failed ?: return
-    work(AskState.Loading, failed.requestId) {
-      read(failed.requestId, failed.refusal, failed.given)
+    val claimed = failed.answer?.recordings.orEmpty().filter(SendModel::claim)
+    work(AskState.Loading, failed.requestId, claimed) {
+      val next = read(failed.requestId, failed.refusal, failed.given, failed.answer)
+      if (next is AskState.Answered) forget(claimed)
+      next
     }
   }
+
+  /** Its words have counted. One that may have arrived as a reply as well keeps its note. */
+  private fun forget(recordings: List<File>) =
+    recordings.filter { ReplyTo.of(it)?.sent == null }.forEach(::discard)
 
   fun onScreen(isOnScreen: Boolean) {
     this.isOnScreen = isOnScreen
@@ -170,8 +178,9 @@ internal class AskModel(
       when {
         !recordings.all(File::exists) ->
           AskState.Failed(R.string.send_gone, answer.requestId, answer.verdict)
-        // Then the request is closed, and the note about the reply must stay.
-        recordings.any(::isReply) -> read(answer.requestId, given = answer.verdict)
+        // Then the request is closed.
+        recordings.any(::isReply) -> read(answer.requestId, given = answer.verdict, answer = answer)
+          .also { if (it is AskState.Answered) forget(recordings) }
         else -> deliver(answer)
       }
     }
@@ -203,7 +212,7 @@ internal class AskModel(
         outcome(answer.requestId, first.verdict, answer.verdict)
       } catch (error: AnsweredException) {
         first.mark(isSent = false)
-        read(answer.requestId, error.message, answer.verdict)
+        read(answer.requestId, error.message, answer.verdict, answer)
       }
       if (next is AskState.Answered) answer.forget()
       next
@@ -225,9 +234,12 @@ internal class AskModel(
   private fun read(
     requestId: String?,
     refusal: String? = null,
-    given: Verdict? = null
+    given: Verdict? = null,
+    answer: Answer? = null
   ): AskState =
-    attempt({ AskState.Failed(it ?: R.string.send_unreachable, requestId, given, refusal) }) {
+    attempt({
+      AskState.Failed(it ?: R.string.send_unreachable, requestId, given, refusal, answer)
+    }) {
       val requests = try {
         pairings.client(environmentId).requests(threadId)
       } catch (_: ThreadGoneException) {
