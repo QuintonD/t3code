@@ -42,8 +42,7 @@ struct DictateView: View {
         .font(.title2)
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.circle)
-        // Double tap on the watches that have it.
-        .handGestureShortcut(.primaryAction)
+        .startsOnDoubleTap()
     }
     .scenePadding(.horizontal)
   }

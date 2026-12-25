@@ -83,3 +83,14 @@ struct Notice<Actions: View>: View {
     }
   }
 }
+
+extension View {
+  /// Double tap of thumb and finger, on the watches that have it.
+  @ViewBuilder func startsOnDoubleTap() -> some View {
+    if #available(watchOS 11, *) {
+      handGestureShortcut(.primaryAction)
+    } else {
+      self
+    }
+  }
+}

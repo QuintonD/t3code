@@ -139,12 +139,14 @@ private func write(
   guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else {
     return failed
   }
-  var isUsed = false
+  // The converter asks for its input before `convert` returns.
+  nonisolated(unsafe) let input = buffer
+  nonisolated(unsafe) var isUsed = false
   var error: NSError?
   converter.convert(to: output, error: &error) { _, status in
     status.pointee = isUsed ? .noDataNow : .haveData
     defer { isUsed = true }
-    return isUsed ? nil : buffer
+    return isUsed ? nil : input
   }
   guard error == nil, let samples = output.int16ChannelData?[0] else { return failed }
   let audio = UnsafeBufferPointer(start: samples, count: Int(output.frameLength))

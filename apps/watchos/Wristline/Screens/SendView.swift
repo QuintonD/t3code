@@ -68,7 +68,7 @@ struct SendView: View {
           .frame(maxWidth: .infinity)
           .listItemTint(.accentColor)
           .disabled(!model.canStart)
-          .handGestureShortcut(.primaryAction)
+          .startsOnDoubleTap()
       }
       Section(model.recording.date.formatted(date: .abbreviated, time: .shortened)) {
         Button("Delete recording", role: .destructive) { isDeleting = true }
