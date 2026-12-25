@@ -136,7 +136,10 @@ internal class Notices(private val context: Context) {
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
 
-  fun clearStopped() = active(STOPPED).forEach { manager.cancel(it.tag, it.id) }
+  fun clearStopped(except: Set<String> = emptySet()) =
+    active(STOPPED).filter { it.tag !in except }.forEach { manager.cancel(it.tag, it.id) }
+
+  fun clearStopped(reason: String) = manager.cancel(reason, STOPPED)
 
   /** The computer [name] does not answer, but this app still tries to reach it. */
   fun showAway(name: String) = showSilence(

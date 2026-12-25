@@ -105,13 +105,14 @@ class FollowService : Service() {
       return
     }
     isRunning = true
-    notices.clearStopped()
-    for (pairing in Pairings(this).all()) {
-      val link = links.getOrPut(pairing.environmentId) { Link(pairing) }
-      val isMeant = environmentId == null || environmentId == link.environmentId
-      link.renew(isMeant, threadId.takeIf { isMeant }, sequence)
-      link.connect()
-    }
+    // What the user does on one computer says nothing of the others, and one may be switched off.
+    val (meant, others) = Pairings(this).all()
+      .map { links.getOrPut(it.environmentId) { Link(it) } }
+      .partition { environmentId == null || environmentId == it.environmentId }
+    // One that never told of an earlier reply stays named until it answers.
+    notices.clearStopped(except = others.map(Link::missed).toSet())
+    for (link in meant) link.renew(threadId, sequence)
+    for (link in meant + others) link.connect()
     check()
   }
 
@@ -153,9 +154,7 @@ class FollowService : Service() {
   /** Ends this once no computer needs it, and names those whose agents may still be at work. */
   private fun endsIdle(now: Long): Boolean {
     if (!links.values.all { it.isIdle(now) }) return false
-    for (link in links.values.filter(Link::isMissed)) {
-      notices.showStopped(getString(R.string.not_checked, link.name))
-    }
+    for (link in links.values.filter(Link::isMissed)) notices.showStopped(link.missed)
     stopSelf()
     return true
   }
@@ -192,16 +191,17 @@ class FollowService : Service() {
   private inner class Link(pairing: Pairing) {
     val environmentId = pairing.environmentId
     val name = pairing.address.shown()
+    val missed = getString(R.string.not_checked, name)
 
     /** When something was last known to need this connection. */
     @Volatile private var liveAt = 0L
 
-    @Volatile private var isLive = true
+    @Volatile private var isLive = false
 
     @Volatile private var heardAt = elapsedRealtime()
 
-    /** Whether it gave a sign of life since the user last wanted alerts. */
-    @Volatile private var hasAnswered = false
+    /** Whether it gave a sign of life since the user last wanted alerts of it, if ever. */
+    @Volatile private var hasAnswered = true
 
     @Volatile private var client: EnvironmentClient? = null
 
@@ -254,14 +254,10 @@ class FollowService : Service() {
     /** A single lost connection is normal, and is back before it matters. */
     val isLost get() = !isUp && elapsedRealtime() - heardAt > SILENCE
 
-    /**
-     * The user wants alerts from now on and, if this computer [isMeant], may have written to
-     * [threadId] there.
-     */
-    fun renew(isMeant: Boolean, threadId: String?, sequence: Long) {
+    /** The user wants alerts of this computer from now on, and may have written to [threadId]. */
+    fun renew(threadId: String?, sequence: Long) {
       liveAt = elapsedRealtime()
-      // One that is switched off is not waited for because of another.
-      if (isMeant || !isAway) hasAnswered = false
+      hasAnswered = false
       if (isAway) {
         isAway = false
         heardAt = liveAt
@@ -326,6 +322,7 @@ class FollowService : Service() {
         unread += waiting.filter { (id, it) -> id in bare && shown[id] == it.requestId }
       }
       receive(shell)
+      synchronized(notices) { if (!isClosed) notices.clearStopped(missed) }
       upAt = elapsedRealtime()
       isUp = true
     }
