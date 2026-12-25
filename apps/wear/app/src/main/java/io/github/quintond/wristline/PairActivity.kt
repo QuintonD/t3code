@@ -37,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -277,7 +278,8 @@ internal fun Announced(
   Text(
     text,
     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    style = style,
+    // Some languages have words that are longer than a line.
+    style = style.copy(hyphens = Hyphens.Auto),
     textAlign = TextAlign.Center
   )
 }

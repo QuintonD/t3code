@@ -53,6 +53,9 @@ Needs JDK 21 and Android SDK 36.
 Time from launch to the first captured audio is the `Fully drawn` line in
 `adb logcat -s ActivityTaskManager`.
 
+The app has the languages of T3 Code. A new text goes into every `res/values*/strings.xml`, or
+`:app:lintRelease` fails. Say it as `apps/mobile/src/i18n/translations` does.
+
 ## Pair
 
 Open **Wristline**, choose **Pair a computer**, and type or paste a pairing link from

@@ -68,7 +68,8 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
       } else {
         pluralStringResource(R.plurals.need_you, count, count)
       },
-      style = MaterialTheme.typography.titleLarge
+      style = MaterialTheme.typography.titleLarge,
+      textAlign = TextAlign.Center
     )
     Detail(stringResource(R.string.unofficial))
     WaitingThreads(model) { onOpen(AskActivity.intent(context, it)) }
