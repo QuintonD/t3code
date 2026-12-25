@@ -35,8 +35,9 @@ final class AskModel {
     case .loading, .failed:
       state = .loading
       let now = await read(answered: nil, refusal: nil)
-      // A look that was given up says nothing. The next one follows when the screen is back.
-      if !Task.isCancelled { state = now }
+      // A look that was given up says nothing. The next one follows when the screen is back, and
+      // the user may have answered already what that one found.
+      if !Task.isCancelled, state == .loading { state = now }
     case .open(_, let refusal):
       let now = await read(answered: nil, refusal: refusal)
       if state == before, case .closed = now { state = now }

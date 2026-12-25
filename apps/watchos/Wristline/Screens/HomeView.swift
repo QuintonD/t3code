@@ -48,8 +48,10 @@ struct HomeView: View {
         }
       }
     }
+    // Before the cover, whose own buttons must work.
+    .environment(\.isCovered, route.dictation != nil)
     .fullScreenCover(item: $route.dictation) {
-      DictateView(recorder: $0, folder: watch.recordings)
+      DictateView(recorder: $0, folder: watch.recordings).id($0.id)
     }
     .task(id: isLookedAt) { if isLookedAt { await model.look() } }
   }

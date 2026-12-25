@@ -87,11 +87,18 @@ struct Notice<Actions: View>: View {
 
 extension View {
   /// Double tap of thumb and finger, on the watches that have it.
-  @ViewBuilder func startsOnDoubleTap() -> some View {
+  func startsOnDoubleTap() -> some View { modifier(DoubleTap()) }
+}
+
+/// It reaches a button below anything that lies over it, so it asks for itself.
+private struct DoubleTap: ViewModifier {
+  @Environment(\.isAtRest) private var isAtRest
+
+  func body(content: Content) -> some View {
     if #available(watchOS 11, *) {
-      handGestureShortcut(.primaryAction)
+      content.handGestureShortcut(.primaryAction, isEnabled: isAtRest)
     } else {
-      self
+      content
     }
   }
 }

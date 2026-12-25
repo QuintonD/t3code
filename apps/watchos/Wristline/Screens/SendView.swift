@@ -75,7 +75,7 @@ struct SendView: View {
       }
     }
     // "Start thread" takes the place of "Try again", and lies below what is picked from.
-    .withoutHastyTaps(subject: [model.canStart, choice == nil])
+    .withoutHastyTaps(subject: [model.canStart, choice == nil, !isDeleting])
   }
 
   private var projectName: String? {
