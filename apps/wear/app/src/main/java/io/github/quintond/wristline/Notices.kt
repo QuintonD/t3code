@@ -247,7 +247,7 @@ internal class Notices(private val context: Context) {
   private fun title(waiting: Waiting, ask: Ask?) = when {
     waiting.isElsewhere -> R.string.needs_you
     waiting.isQuestion || ask is Questions -> R.string.has_question
-    ask is Approval -> titleOf(ask.kind)
+    ask is Approval -> titleOf(ask)
     else -> R.string.needs_approval
   }
 

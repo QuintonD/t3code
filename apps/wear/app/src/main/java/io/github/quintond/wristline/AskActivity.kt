@@ -218,7 +218,7 @@ private fun AskScreen(
 
 /**
  * The buttons come after all that is approved, so that nobody approves what they did not pass.
- * Tight, so that both show without scrolling below a short one.
+ * Tight, so that both show without scrolling below a short command.
  */
 @Composable
 private fun Request(
@@ -231,10 +231,11 @@ private fun Request(
     refusal?.let { Announced(stringResource(R.string.send_answered, it)) }
     Detail(about)
     Text(
-      approval.app ?: stringResource(titleOf(approval.kind)),
+      stringResource(titleOf(approval)),
       style = MaterialTheme.typography.titleMedium,
       textAlign = TextAlign.Center
     )
+    approval.app?.let { Detail(it) }
     Text(
       approval.text ?: stringResource(R.string.approval_unreadable),
       modifier = Modifier
@@ -286,10 +287,12 @@ internal fun Centred(text: Int) {
   Text(stringResource(text), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
 }
 
-internal fun titleOf(kind: String) = when (kind) {
-  "command" -> R.string.approve_command
-  "file-read" -> R.string.approve_read
-  "file-change" -> R.string.approve_change
-  "mcp-elicitation" -> R.string.approve_tool
+/** Asks only about what the watch can show. */
+internal fun titleOf(approval: Approval) = when {
+  approval.text == null -> R.string.needs_approval
+  approval.kind == "command" -> R.string.approve_command
+  approval.kind == "file-read" -> R.string.approve_read
+  approval.kind == "file-change" -> R.string.approve_change
+  approval.kind == "mcp-elicitation" -> R.string.approve_tool
   else -> R.string.approve_other
 }
