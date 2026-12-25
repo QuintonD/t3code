@@ -27,7 +27,9 @@ internal data class Waiting(
   val project: String?,
   val isQuestion: Boolean,
   val isElsewhere: Boolean,
-  private val since: String?
+  private val since: String?,
+  /** The user knew of it when they put the thread off, which is over now. */
+  val wasPutOff: Boolean = false
 ) {
   /** A link or a sign-in outlives its run, and nobody may ever answer it. */
   fun isStale() = isElsewhere && timeOf(since)?.let { it < Instant.now() - STALE } ?: false
@@ -112,7 +114,8 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
         projectOf(thread),
         isQuestion = request.text("kind") == QUESTION,
         isElsewhere = request.optBoolean("userOnly"),
-        since = request.text("createdAt")
+        since = request.text("createdAt"),
+        wasPutOff = wasPutOff(thread)
       )
     }
 
@@ -201,12 +204,13 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
    * Whether the user put the [thread] off and nothing that came up since calls for them, by the
    * rules of `effectiveSnoozed` in packages/client-runtime.
    */
-  private fun isSnoozed(thread: JSONObject): Boolean {
-    val until = thread.time("snoozedUntil")
+  private fun isSnoozed(thread: JSONObject) = wasPutOff(thread) &&
+    thread.time("snoozedUntil")?.let { it > Instant.now() } == true
+
+  /** The environment keeps the time after it has passed. */
+  private fun wasPutOff(thread: JSONObject) = thread.time("snoozedUntil") != null &&
     // What a subagent needs is asked of the user all the same.
-    return until != null && until > Instant.now() && !isSubagent(thread) &&
-      !hasNews(thread, thread.time("snoozedAt"))
-  }
+    !isSubagent(thread) && !hasNews(thread, thread.time("snoozedAt"))
 
   private fun hasNews(thread: JSONObject, since: Instant?): Boolean {
     val request = thread.optJSONObject("pendingRuntimeRequest")

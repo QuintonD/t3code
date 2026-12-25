@@ -273,7 +273,10 @@ class FollowService : Service() {
     /** The runs whose end was told. */
     private val told = HashSet<String>()
 
-    /** What was long there at the first look: no news, and no reason to stay connected. */
+    /**
+     * What was long there at the first look, or when the thread that it is in came back: no news,
+     * and no reason to stay connected.
+     */
     private var stale = emptySet<String>()
     private var heard: Shell? = null
 
@@ -370,8 +373,7 @@ class FollowService : Service() {
     private fun begin(shell: Shell) {
       if (heard == null) {
         val waiting = shell.waiting().associateBy(Waiting::threadId)
-        stale = waiting.values.filter { it.isStale() && shown[it.threadId] != it.requestId }
-          .map(Waiting::requestId).toSet()
+        stale = waiting.values.filter(::isOld).map(Waiting::requestId).toSet()
         unread += waiting.filter { (id, it) -> id in bare && shown[id] == it.requestId }
       }
       receive(shell)
@@ -482,13 +484,20 @@ class FollowService : Service() {
       look(shell)
     }
 
+    private fun isOld(waiting: Waiting) =
+      waiting.isStale() && shown[waiting.threadId] != waiting.requestId
+
+    private fun news(open: List<Waiting>, works: Set<String>): List<Waiting> {
+      stale += open.filter { it.wasPutOff && isOld(it) }.map(Waiting::requestId)
+      // An agent at work there may stand still for it.
+      stale -= open.filter { it.threadId in works }.map(Waiting::requestId).toSet()
+      return open.filter { it.requestId !in stale }
+    }
+
     private fun look(shell: Shell) {
       wakesAt = shell.nextWake()
       val works = shell.busy()
-      val open = shell.waiting()
-      // An agent at work there may stand still for it.
-      stale -= open.filter { it.threadId in works }.map(Waiting::requestId).toSet()
-      val waiting = open.filter { it.requestId !in stale }
+      val waiting = news(shell.waiting(), works)
       val wasLive = isLive
       isLive = shell.isActive() || waiting.isNotEmpty()
       if (wasLive || isLive) liveAt = elapsedRealtime()
