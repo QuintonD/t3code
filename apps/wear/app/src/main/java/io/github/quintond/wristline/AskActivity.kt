@@ -10,16 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -30,6 +29,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButton
+import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import java.io.File
@@ -238,7 +240,7 @@ private fun Request(
       modifier = Modifier
         .fillMaxWidth()
         .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(12.dp))
-        .padding(10.dp),
+        .padding(horizontal = 10.dp, vertical = 6.dp),
       fontFamily = FontFamily.Monospace.takeIf { approval.text != null },
       style = MaterialTheme.typography.bodySmall
     )
@@ -246,22 +248,30 @@ private fun Request(
     if (!approval.canApprove && !approval.canDecline) {
       Detail(stringResource(R.string.approval_elsewhere))
     }
-    // Below each other where large text leaves no room.
-    FlowRow(
-      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-      verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-      val tight = PaddingValues(horizontal = 4.dp)
-      if (approval.canApprove) {
-        Button(onClick = { answer(true) }, contentPadding = tight) {
-          Text(stringResource(R.string.approve))
+    if (approval.canApprove && approval.canDecline) {
+      // Without words, because those of some languages do not fit beside each other, and in the
+      // order of Wear's own dialogs, so that a habitual tap to dismiss does not approve.
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconButton(
+          onClick = { answer(false) },
+          colors = IconButtonDefaults.filledTonalIconButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface
+          )
+        ) {
+          Icon(painterResource(R.drawable.ic_cross), stringResource(R.string.decline))
+        }
+        IconButton(
+          onClick = { answer(true) },
+          colors = IconButtonDefaults.filledIconButtonColors()
+        ) {
+          Icon(painterResource(R.drawable.ic_check), stringResource(R.string.approve))
         }
       }
-      if (approval.canDecline) {
-        FilledTonalButton(onClick = { answer(false) }, contentPadding = tight) {
-          Text(stringResource(R.string.decline))
-        }
-      }
+    } else if (approval.canApprove) {
+      Button(onClick = { answer(true) }) { Text(stringResource(R.string.approve)) }
+    } else if (approval.canDecline) {
+      // A cross alone would look like Close.
+      FilledTonalButton(onClick = { answer(false) }) { Text(stringResource(R.string.decline)) }
     }
     // Not needed to decide, so it may stay below the edge of a small screen.
     approval.override?.let { cause ->

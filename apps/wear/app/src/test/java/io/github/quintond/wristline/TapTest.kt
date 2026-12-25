@@ -5,9 +5,9 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import org.junit.After
@@ -162,7 +162,7 @@ class TapTest {
   }
 
   private fun centreOf(text: Int) =
-    rule.onNodeWithText(app.getString(text)).fetchSemanticsNode().boundsInRoot.center
+    rule.onNode(named(text)).fetchSemanticsNode().boundsInRoot.center
 
   private fun await(text: Int) = rule.waitUntil(20_000) {
     shadowOf(Looper.getMainLooper()).idle()
@@ -170,5 +170,9 @@ class TapTest {
   }
 
   private fun isShown(text: Int) =
-    rule.onAllNodesWithText(app.getString(text)).fetchSemanticsNodes().isNotEmpty()
+    rule.onAllNodes(named(text)).fetchSemanticsNodes().isNotEmpty()
+
+  /** Some buttons show an icon in place of the word. */
+  private fun named(text: Int) =
+    app.getString(text).let { hasText(it) or hasContentDescription(it) }
 }
