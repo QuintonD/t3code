@@ -48,8 +48,9 @@ struct HomeView: View {
         }
       }
     }
-    // Before the cover, whose own buttons must work.
-    .environment(\.isCovered, route.dictation != nil)
+    // Before the cover, whose own buttons must work. Only the cover starts the recorder, and it can
+    // have to wait for a sheet to go away.
+    .environment(\.isCovered, route.dictation.map { $0.state != .starting } ?? false)
     .fullScreenCover(item: $route.dictation) {
       DictateView(recorder: $0, folder: watch.recordings).id($0.id)
     }
