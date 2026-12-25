@@ -75,6 +75,15 @@ struct AskView: View {
         } else if !approval.canApprove {
           Text("Open the thread in T3 Code to answer.")
         }
+        // Not needed to decide.
+        if let cause = approval.override {
+          Text(
+            cause == "ask_rule"
+              ? "Full access is on, but a rule in the settings of the agent makes it ask."
+              : "Full access is on, but the agent still asks before a few risky steps."
+          )
+          .font(.footnote).foregroundStyle(.secondary)
+        }
       }
       .scenePadding(.horizontal)
     }

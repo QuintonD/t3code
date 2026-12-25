@@ -165,6 +165,8 @@ private func isSubagent(_ thread: JSON) -> Bool {
 /// What the thread needs from the user, by the rules of the other apps: a request, or work that
 /// waits.
 private func need(_ thread: JSON) -> JSON? {
+  // One that the provider started itself asks in the thread of its parent.
+  if isSubagent(thread), thread["creationSource"].text == "provider" { return nil }
   let request = thread["pendingRuntimeRequest"]
   if !request.isNull, !otherKinds.contains(request["kind"].text ?? "") {
     let isQuestion = request["kind"].text == questionKind

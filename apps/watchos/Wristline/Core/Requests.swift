@@ -29,6 +29,8 @@ struct Approval: Equatable, Sendable {
   /// All of it, or nothing if this watch cannot show all.
   let text: String?
   let remarks: [String]
+  /// What made it ask although the thread runs with full access, if it does.
+  let override: String?
   let canApprove: Bool
   let canDecline: Bool
 
@@ -47,6 +49,7 @@ struct Approval: Equatable, Sendable {
     }
     remarks = [item?["reason"], offered["accept"], offered["decline"]]
       .compactMap { $0?.text }.map(drawn)
+    override = item?["fullAccessOverride"].text
     // Nobody may approve here what they cannot read here.
     canApprove = text != nil && offered["accept"] != nil
     canDecline = offered["decline"] != nil
