@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.time.Instant
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -226,6 +227,9 @@ class FollowService : Service() {
     /** What was long there at the first look: no news, and no reason to stay connected. */
     private var stale = emptySet<String>()
     private var heard: Shell? = null
+
+    /** When a thread that was put off comes back, of which nobody sends word. */
+    @Volatile private var wakesAt: Instant? = null
     private var busy = emptySet<String>()
     private var isConnecting = false
     private var isCompleting = false
@@ -353,8 +357,21 @@ class FollowService : Service() {
       when {
         !isUp -> if (!isAway || now - triedAt > AWAY_PAUSE) connect()
         now - heardAt > SILENCE -> client?.close()
-        else -> complete()
+        else -> {
+          complete()
+          if (wakesAt?.isAfter(Instant.now()) == false) {
+            wakesAt = null
+            // What it needs may be all that is left to follow.
+            liveAt = now
+            thread { lookAgain() }
+          }
+        }
       }
+    }
+
+    @Synchronized
+    private fun lookAgain() {
+      if (!isClosed) heard?.let(::look)
     }
 
     /** Adds to the alerts what could not be read before. */
@@ -417,6 +434,7 @@ class FollowService : Service() {
     }
 
     private fun look(shell: Shell) {
+      wakesAt = shell.nextWake()
       val works = shell.busy()
       val open = shell.waiting()
       // An agent at work there may stand still for it.

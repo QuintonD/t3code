@@ -138,6 +138,11 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
     isBusy(thread) && !(request?.optBoolean("blocking") == true && isSnoozed(thread))
   }
 
+  /** When the next thread that was put off comes back, of which the environment sends no change. */
+  fun nextWake(): Instant? = Instant.now().let { now ->
+    threads.values.mapNotNull { it.time("snoozedUntil") }.filter { it > now }.minOrNull()
+  }
+
   /** Those of the threads that [were] busy whose end is news, by the rules of T3 Code's alerts. */
   fun ended(were: Set<String>): List<Ended> = were.mapNotNull(threads::get)
     .filter { !isBusy(it) && need(it) == null }
@@ -161,28 +166,32 @@ internal class Shell(private val environmentId: String, snapshot: JSONObject) {
   private fun projectOf(thread: JSONObject) = projects[thread.text("projectId")]?.let(::drawn)
 
   /** What the [thread] needs from the user, by the same rules: a request, or work that waits. */
-  private fun need(thread: JSONObject): JSONObject? {
-    val request = thread.optJSONObject("pendingRuntimeRequest")?.takeIf {
-      // The agent that started a subagent answers its questions, and what it wanted to do is over
-      // with its run.
-      val isForUser = if (it.text("kind") == QUESTION) {
-        it.optBoolean("userOnly")
-      } else {
-        thread.text("activityRunStatus") != null
-      }
-      it.text("kind") !in OTHER_KINDS && (isForUser || !isSubagent(thread))
-    }
-    if (request != null) return request
-    return marks(thread)
-      .map {
-        val since = it.text("needsUserActionAt").orEmpty()
-        JSONObject()
-          .put("id", "${it.getString("taskId")}@$since")
-          .put("createdAt", since)
-          .put("userOnly", true)
-      }
-      .maxByOrNull { it.getString("createdAt") + it.getString("id") }
+  private fun need(thread: JSONObject): JSONObject? = when {
+    // One that the provider started itself asks in the thread of its parent.
+    isSubagent(thread) && thread.text("creationSource") == "provider" -> null
+    else -> request(thread) ?: newestMark(thread)
   }
+
+  private fun request(thread: JSONObject) = thread.optJSONObject("pendingRuntimeRequest")?.takeIf {
+    // The agent that started a subagent answers its questions, and what it wanted to do is over
+    // with its run.
+    val isForUser = if (it.text("kind") == QUESTION) {
+      it.optBoolean("userOnly")
+    } else {
+      thread.text("activityRunStatus") != null
+    }
+    it.text("kind") !in OTHER_KINDS && (isForUser || !isSubagent(thread))
+  }
+
+  private fun newestMark(thread: JSONObject) = marks(thread)
+    .map {
+      val since = it.text("needsUserActionAt").orEmpty()
+      JSONObject()
+        .put("id", "${it.getString("taskId")}@$since")
+        .put("createdAt", since)
+        .put("userOnly", true)
+    }
+    .maxByOrNull { it.getString("createdAt") + it.getString("id") }
 
   /** Work in the background that only the user can end. */
   private fun marks(thread: JSONObject) = thread.optJSONArray("pendingBackgroundTasks").objects()

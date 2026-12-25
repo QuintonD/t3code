@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import java.io.File
+import java.time.Duration
+import java.time.Instant
 import kotlin.concurrent.thread
 
 private const val RETRY_MILLIS = 5_000L
@@ -61,8 +63,12 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
 
     @Volatile private var isClosed = false
 
+    /** What the last connection told, until a failure is said instead. */
+    @Volatile private var current: Shell? = null
+
     fun close() {
       isClosed = true
+      main.removeCallbacksAndMessages(this)
       client?.close()
     }
 
@@ -74,22 +80,39 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
           client = next
           if (isClosed) next.close()
           val shell = next.shell()
-          tell(Reply(shell))
+          current = shell
+          show(shell)
           isTold = true
           next.follow(shell.sequence, onSign = {}) {
-            shell.apply(it)
-            tell(Reply(shell))
+            synchronized(shell) { shell.apply(it) }
+            show(shell)
           }
         }
         // A connection that was just lost is mostly back before it matters.
-        if (problem != null || !isTold) tell(Reply(problem = problem))
+        if (problem != null || !isTold) {
+          current = null
+          tell(Reply(problem = problem))
+        }
         // A refusal does not go away by asking again.
         if (problem == null) main.postDelayed({ if (!isClosed) follow() }, RETRY_MILLIS)
       }
     }
 
-    private fun tell(reply: Reply) = main.post {
-      if (!isClosed) answers += environmentId to reply
+    /** Again when a thread that was put off comes back, of which nobody sends word. */
+    private fun show(shell: Shell): Unit = synchronized(shell) {
+      val wake = shell.nextWake()
+      tell(Reply(shell), shell) {
+        if (wake == null) return@tell
+        val pause = Duration.between(Instant.now(), wake).toMillis().coerceAtLeast(0) + 1
+        main.postDelayed({ thread { show(shell) } }, this, pause)
+      }
+    }
+
+    private fun tell(reply: Reply, of: Shell? = null, then: () -> Unit = {}) = main.post {
+      if (isClosed || of !== current) return@post
+      answers += environmentId to reply
+      main.removeCallbacksAndMessages(this)
+      then()
     }
   }
 
