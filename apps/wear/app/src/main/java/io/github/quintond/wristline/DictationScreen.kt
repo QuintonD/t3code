@@ -14,15 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
@@ -33,9 +29,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
-import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
-import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.IconButton
 import androidx.wear.compose.material3.IconButtonDefaults
@@ -92,7 +85,7 @@ internal fun DictationScreen(
         DictationMessage.MICROPHONE_NEEDED -> onRetry
         DictationMessage.MICROPHONE_BLOCKED -> onSettings
       }
-      Message(state.text, state.action, onAction)
+      Message(state, onAction)
     }
   }
 }
@@ -185,27 +178,14 @@ private fun Waveform(peaks: List<Float>, modifier: Modifier) {
 }
 
 @Composable
-private fun Message(@StringRes text: Int, @StringRes action: Int, onAction: () -> Unit) {
-  val scroll = rememberScrollState()
-  val focus = remember { FocusRequester() }
-  ScreenScaffold(scrollState = scroll) {
-    Column(
-      modifier = Modifier
-        .fillMaxSize()
-        .requestFocusOnHierarchyActive()
-        .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)
-        .verticalScroll(scroll)
-        .padding(horizontal = 28.dp, vertical = 32.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-    ) {
-      Text(
-        stringResource(text),
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center
-      )
-      Button(onClick = onAction) { Text(stringResource(action)) }
-    }
+private fun Message(state: DictationMessage, onAction: () -> Unit) {
+  ScrollingColumn(gap = 12.dp, subject = state) {
+    Text(
+      stringResource(state.text),
+      modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+      style = MaterialTheme.typography.titleMedium,
+      textAlign = TextAlign.Center
+    )
+    Button(onClick = onAction) { Text(stringResource(state.action)) }
   }
 }
