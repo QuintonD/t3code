@@ -34,7 +34,7 @@ struct SendView: View {
       case .project: projects
       }
     }
-    .confirmationDialog("Delete this recording? It was not sent.", isPresented: $isDeleting) {
+    .confirmationDialog("Delete this recording for good?", isPresented: $isDeleting) {
       Button("Delete", role: .destructive, action: model.delete)
     }
   }

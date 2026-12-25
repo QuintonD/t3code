@@ -67,12 +67,21 @@ struct AskView: View {
           Text(remark).font(.footnote).foregroundStyle(.secondary)
         }
         // Below all of the text, so nobody approves what they have not passed.
-        if approval.canApprove {
+        if approval.canApprove && approval.canDecline {
+          // Without words, because those of some languages do not fit beside each other. The cross
+          // comes first, as on Wear, so that a habitual tap to dismiss does not approve.
+          HStack {
+            Button { Task { await model.send(.declined) } } label: { Image(systemName: "xmark") }
+              .accessibilityLabel("Decline")
+            Button { Task { await model.send(.approved) } } label: { Image(systemName: "checkmark") }
+              .buttonStyle(.borderedProminent).accessibilityLabel("Approve")
+          }
+        } else if approval.canApprove {
           Button("Approve") { Task { await model.send(.approved) } }.buttonStyle(.borderedProminent)
-        }
-        if approval.canDecline {
+        } else if approval.canDecline {
+          // A cross alone would look like Close.
           Button("Decline") { Task { await model.send(.declined) } }
-        } else if !approval.canApprove {
+        } else {
           Text("Open the thread in T3 Code to answer.")
         }
         // Not needed to decide.
