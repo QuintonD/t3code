@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
   val context = LocalContext.current
-  ScrollingColumn(edge = 26.dp, gap = 4.dp) {
+  // Dictate listens at once, so it may not take the second tap on Done. FollowButton guards itself.
+  ScrollingColumn(edge = 26.dp, gap = 4.dp, onlyOpens = true) {
     val count = model.waiting.size
     Text(
       if (count == 0) {

@@ -2,6 +2,7 @@ package io.github.quintond.wristline
 
 import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -92,6 +95,52 @@ class TapTest {
     rest()
     tap(approve)
     await(R.string.approved)
+  }
+
+  /** The touch that wakes the display can arrive before the news that it is on. */
+  @Test fun noTapApprovesWhileTheDisplayDozes() {
+    val display = shadowOf(app.getSystemService(PowerManager::class.java))
+    display.turnScreenOn(false)
+    Robolectric.buildActivity(AskActivity::class.java, AskActivity.intent(app, waiting())).setup()
+    await(R.string.approve)
+    val approve = centreOf(R.string.approve)
+    rest()
+    tap(approve)
+    assertTrue("opened while it dozed", isShown(R.string.approve))
+
+    for (isOn in listOf(true, false)) {
+      display.turnScreenOn(isOn)
+      shadowOf(Looper.getMainLooper()).idle()
+      rest()
+    }
+    tap(approve)
+    assertTrue("dozed later", isShown(R.string.approve))
+
+    display.turnScreenOn(true)
+    shadowOf(Looper.getMainLooper()).idle()
+    rest()
+    tap(approve)
+    await(R.string.approved)
+  }
+
+  /** The second tap on Done would switch the microphone on. */
+  @Test fun aTapRightAfterComingHomeOpensNothing() {
+    val home = Robolectric.buildActivity(MainActivity::class.java).setup()
+    // Android may have ended home while another screen lay above it.
+    val returns = listOf({ home.pause().resume() }, { home.recreate() })
+    for (comeBack in returns) {
+      rest()
+      comeBack()
+      shadowOf(Looper.getMainLooper()).idle()
+      rule.mainClock.advanceTimeBy(600)
+      tap(centreOf(R.string.dictate))
+      assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    rest()
+    tap(centreOf(R.string.dictate))
+    assertNotNull(shadowOf(app).nextStartedActivity)
+    home.pause().stop().destroy()
   }
 
   private fun waiting() = Waiting(

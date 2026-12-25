@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -35,8 +36,8 @@ import kotlinx.coroutines.flow.collectLatest
 /** Longer than the pause between two taps of someone who does not look in between. */
 private const val REST_MILLIS = 800L
 
-private class Rest {
-  var isOver by mutableStateOf(false)
+private class Rest(isOver: Boolean) {
+  var isOver by mutableStateOf(isOver)
   var hastyTaps by mutableIntStateOf(0)
 }
 
@@ -46,18 +47,27 @@ private class Rest {
  * tap that comes too early is answered by a short vibration and starts the moment again. So does
  * another [subject], which is what the buttons are about, and coming back from another screen or
  * from a display that dozed.
+ *
+ * Where every button [onlyOpens] another screen, the moment is there for the second tap on what closed
+ * the last one. So the first look at such a screen is free, unless Android had to rebuild it, and no
+ * tap starts the moment again.
  */
 @Composable
-internal fun Modifier.withoutHastyTaps(subject: Any? = null): Modifier {
-  val rest = remember(subject) { Rest() }
+internal fun Modifier.withoutHastyTaps(subject: Any? = null, onlyOpens: Boolean = false): Modifier {
+  var wasThere by rememberSaveable { mutableStateOf(false) }
+  val rest = remember(subject) { Rest(isOver = onlyOpens && !wasThere) }
   val current by rememberUpdatedState(rest)
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
   LaunchedEffect(rest, lifecycle, rest.hastyTaps) {
+    wasThere = true
     lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
       context.isAwake().collectLatest { isAwake ->
-        if (!isAwake) return@collectLatest
+        if (!isAwake) {
+          rest.isOver = false
+          return@collectLatest
+        }
         try {
           // The second frame starts when the first is drawn, which can take long on a watch.
           repeat(2) { withFrameNanos {} }
@@ -84,7 +94,7 @@ internal fun Modifier.withoutHastyTaps(subject: Any? = null): Modifier {
           lifted.forEach { it.consume() }
           val moved = (lifted.first().position - down.position).getDistance()
           if (moved <= viewConfiguration.touchSlop) {
-            current.hastyTaps++
+            if (!onlyOpens) current.hastyTaps++
             haptics.performHapticFeedback(HapticFeedbackType.Reject)
           }
         }
