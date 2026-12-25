@@ -7,6 +7,12 @@ on:
     branches:
       - "lead/**"
       - watch
+    paths:
+      - apps/wear/**
+      - apps/mobile/detekt.yml
+      - apps/mobile/.editorconfig
+      - scripts/mobile-native-static-check.ts
+      - .github/workflows/fork-wear-build.yml
 
 permissions:
   contents: read
