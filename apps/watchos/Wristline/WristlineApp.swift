@@ -16,6 +16,7 @@ final class Route {
 
   enum Place: Hashable {
     case ask(Waiting)
+    case thread(AgentThread, Reply?)
     case send(Recording)
     case pair
   }

@@ -29,9 +29,15 @@ struct HomeView: View {
               detail: recording.date.formatted(date: .abbreviated, time: .shortened))
           }
         }
+        ForEach(model.replies) { reply in
+          NavigationLink(value: Route.Place.thread(reply.thread, reply)) {
+            Row(title: "Send reply", detail: reply.thread.title)
+          }
+        }
         threads
         computers
       }
+      .withoutHastyTaps()
       .navigationTitle("Wristline")
       .toolbar {
         if !model.paired.isEmpty {
@@ -42,7 +48,11 @@ struct HomeView: View {
       }
       .navigationDestination(for: Route.Place.self) { place in
         switch place {
-        case .ask(let thread): AskView(thread, place: model.place(of: thread), on: watch)
+        case .ask(let thread):
+          AskView(thread, place: model.place(thread.environmentID, thread.project), on: watch)
+        case .thread(let thread, let reply):
+          ThreadView(
+            thread, reply, place: model.place(thread.environmentID, thread.project), on: watch)
         case .send(let recording): SendView(recording, on: watch)
         case .pair: PairView(on: watch)
         }
@@ -66,11 +76,12 @@ struct HomeView: View {
     ForEach(model.waiting) { thread in
       if thread.isElsewhere {
         Row(
-          title: "\(thread.title)", detail: model.place(of: thread), status: "Needs you in T3 Code")
+          title: "\(thread.title)", detail: model.place(thread.environmentID, thread.project),
+          status: "Needs you in T3 Code")
       } else {
         NavigationLink(value: Route.Place.ask(thread)) {
           Row(
-            title: "\(thread.title)", detail: model.place(of: thread),
+            title: "\(thread.title)", detail: model.place(thread.environmentID, thread.project),
             status: thread.isQuestion ? "Has a question" : "Needs approval")
         }
       }
@@ -84,6 +95,13 @@ struct HomeView: View {
       Text("Loading").foregroundStyle(.secondary)
     } else if !model.paired.isEmpty && model.waiting.isEmpty && model.failed.isEmpty {
       Text("Nothing waits for you").foregroundStyle(.secondary)
+    }
+    ForEach(model.others) { thread in
+      NavigationLink(value: Route.Place.thread(thread, nil)) {
+        Row(
+          title: "\(thread.title)", detail: model.place(thread.environmentID, thread.project),
+          status: thread.status.words, needsUser: false)
+      }
     }
   }
 
@@ -106,10 +124,13 @@ private struct Row: View {
   let title: LocalizedStringKey
   var detail: String?
   var status: LocalizedStringKey?
+  var needsUser = true
 
   var body: some View {
     VStack(alignment: .leading) {
-      if let status { Text(status).font(.caption2).foregroundStyle(.orange) }
+      if let status {
+        Text(status).font(.caption2).foregroundStyle(needsUser ? Color.orange : Color.secondary)
+      }
       Text(title).lineLimit(3)
       if let detail { Text(detail).font(.caption2).foregroundStyle(.secondary) }
     }

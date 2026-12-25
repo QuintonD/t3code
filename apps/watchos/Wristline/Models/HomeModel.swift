@@ -1,21 +1,30 @@
 import Observation
 
-/// What home shows: which threads wait for the user, on every computer, and what was not sent.
+/// What home shows: the threads of every computer, and what was not sent.
 @MainActor @Observable
 final class HomeModel {
   private(set) var paired: [Pairing] = []
   private(set) var unsent: [Recording] = []
+  private(set) var replies: [Reply] = []
   private(set) var trouble: Trouble?
-  private var answers: [String: Result<[Waiting], Trouble>] = [:]
+  private var answers: [String: Result<Shell, Trouble>] = [:]
   private var looks = 0
   private let watch: Watch
 
   init(on watch: Watch) { self.watch = watch }
 
   var waiting: [Waiting] {
-    let all = paired.flatMap { (try? answers[$0.id]?.get()) ?? [] }
+    let all = shells.flatMap(\.waiting)
     return all.filter { !$0.isElsewhere } + all.filter(\.isElsewhere)
   }
+
+  /// The ones at work first.
+  var others: [AgentThread] {
+    let all = shells.flatMap(\.others)
+    return all.filter { $0.status == .working } + all.filter { $0.status != .working }
+  }
+
+  private var shells: [Shell] { paired.compactMap { try? answers[$0.id]?.get() } }
 
   /// These two are said, because silence would read as "nothing waits for you".
   var isAsking: Bool { paired.contains { answers[$0.id] == nil } }
@@ -27,9 +36,9 @@ final class HomeModel {
   }
 
   /// Which computer and project a thread is in. One computer alone goes without saying.
-  func place(of thread: Waiting) -> String? {
-    let computer = paired.count > 1 ? paired.first { $0.id == thread.environmentID } : nil
-    let parts = [computer.map(name), thread.project].compactMap { $0 }
+  func place(_ environmentID: String, _ project: String?) -> String? {
+    let computer = paired.count > 1 ? paired.first { $0.id == environmentID } : nil
+    let parts = [computer.map(name), project].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
   }
 
@@ -39,6 +48,7 @@ final class HomeModel {
     looks += 1
     let look = looks
     unsent = Recording.all(in: watch.recordings)
+    replies = Reply.all(in: watch.recordings)
     do {
       paired = try await watch.pairings.all()
       trouble = nil
@@ -46,12 +56,12 @@ final class HomeModel {
       trouble = Trouble(error)
       return
     }
-    await withTaskGroup(of: (String, Result<[Waiting], Trouble>)?.self) { group in
+    await withTaskGroup(of: (String, Result<Shell, Trouble>)?.self) { group in
       for pairing in paired {
         group.addTask { [pairings = watch.pairings] in
-          let answer: Result<[Waiting], Trouble>
+          let answer: Result<Shell, Trouble>
           do {
-            answer = .success(try await Wristline.waiting(pairings.client(pairing.id)))
+            answer = .success(try await Shell.of(pairings.client(pairing.id)))
           } catch {
             // Nobody waits for it any more, so it says nothing about that computer.
             if Task.isCancelled { return nil }

@@ -1,3 +1,5 @@
+import Foundation
+
 /// A thread that waits until the user approves something or answers a question.
 struct Waiting: Hashable, Identifiable, Sendable {
   let environmentID: String
@@ -13,24 +15,129 @@ struct Waiting: Hashable, Identifiable, Sendable {
   var id: String { "\(environmentID) \(requestID)" }
 }
 
-/// Reads which threads wait for the user, longest waiting first.
-func waiting(_ client: EnvironmentClient) async throws -> [Waiting] {
-  let shell = try await client.read("shell", "omitIdleSubagents", "omitOlderSettled")
-  return try waiting(in: shell, of: client.environmentID)
+extension Waiting {
+  /// The request that `thread` was found to wait for.
+  init(_ ask: Ask, in thread: AgentThread) {
+    environmentID = thread.environmentID
+    threadID = thread.threadID
+    requestID = ask.requestID
+    title = thread.title
+    project = thread.project
+    if case .questions = ask { isQuestion = true } else { isQuestion = false }
+    isElsewhere = false
+    since = ""
+  }
 }
 
-func waiting(in shell: JSON, of environmentID: String) throws -> [Waiting] {
-  let titles = Dictionary(shell["projects"].items.map { ($0["id"], $0["title"].text) }) { $1 }
-  return try shell.neededItems("threads").compactMap { thread in
-    guard let request = need(thread) else { return nil }
-    return Waiting(
-      environmentID: environmentID, threadID: try thread.needed("id"),
-      requestID: try request.needed("id"), title: drawn(try thread.needed("title")),
-      project: titles[thread["projectId"]]?.map(drawn),
-      isQuestion: request["kind"].text == questionKind,
-      isElsewhere: request["userOnly"].isTrue, since: request["createdAt"].text ?? "")
+/// A thread that does not wait for the user.
+struct AgentThread: Hashable, Codable, Identifiable, Sendable {
+  enum Status: Codable {
+    case working, failed, idle
+
+    /// Of a run, or of a thread as its last run left it.
+    init(_ status: String?) {
+      self = busy.contains(status ?? "") ? .working : status == "failed" ? .failed : .idle
+    }
   }
-  .sorted { $0.since < $1.since }
+
+  let environmentID: String
+  let threadID: String
+  let title: String
+  let project: String?
+  let status: Status
+
+  var id: String { "\(environmentID) \(threadID)" }
+}
+
+/// The threads of one environment that a watch shows.
+struct Shell: Sendable {
+  /// Longest waiting first.
+  let waiting: [Waiting]
+  /// The ones at work, and then a few that ended, the last one that changed first.
+  let others: [AgentThread]
+
+  static func of(_ client: EnvironmentClient) async throws -> Shell {
+    let shell = try await client.read("shell", "omitIdleSubagents", "omitOlderSettled")
+    return try Shell(shell, of: client.environmentID)
+  }
+
+  init(_ shell: JSON, of environmentID: String, now: Date = .now) throws {
+    let now = now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    let titles = Dictionary(shell["projects"].items.map { ($0["id"], $0["title"].text) }) { $1 }
+    let threads = try shell.neededItems("threads")
+    waiting =
+      try threads
+      .compactMap { thread in
+        guard let request = need(thread) else { return nil }
+        return Waiting(
+          environmentID: environmentID, threadID: try thread.needed("id"),
+          requestID: try request.needed("id"), title: drawn(try thread.needed("title")),
+          project: titles[thread["projectId"]]?.map(drawn),
+          isQuestion: request["kind"].text == questionKind,
+          isElsewhere: request["userOnly"].isTrue, since: request["createdAt"].text ?? "")
+      }
+      .sorted { $0.since < $1.since }
+    let others =
+      try threads
+      .filter { need($0) == nil && isListed($0) && !isSnoozed($0, now) }
+      .sorted { ($0["updatedAt"].text ?? "") > ($1["updatedAt"].text ?? "") }
+      .map { thread in
+        let status = thread["status"].text
+        return (
+          isSettled: thread["settledOverride"].text == "settled" || status == "idle",
+          thread: AgentThread(
+            environmentID: environmentID, threadID: try thread.needed("id"),
+            title: drawn(try thread.needed("title")),
+            project: titles[thread["projectId"]]?.map(drawn),
+            status: isBusy(thread) ? .working : .init(status))
+        )
+      }
+    let working = others.map(\.thread).filter { $0.status == .working }
+    let ended = others.filter { !$0.isSettled && $0.thread.status != .working }.map(\.thread)
+    self.others = working + ended.prefix(endedCount)
+  }
+}
+
+private let endedCount = 5
+private let busy: Set = ["queued", "preparing", "starting", "running", "waiting"]
+
+/// Work in the background counts if the agent goes on when it ends. As often it is a server that
+/// was left running.
+private func isBusy(_ thread: JSON) -> Bool {
+  let status = thread["activityRunStatus"].text ?? thread["status"].text ?? ""
+  if status != "completed" { return busy.contains(status) }
+  return thread["pendingBackgroundTasks"].items.contains { task in
+    let kind = task["kind"].text ?? ""
+    let isWatch = task["taskId"].text?.hasPrefix("pull-request-watch:") == true
+    let wakes =
+      kind == "monitor" && !isWatch && thread["latestRunBackgroundWake"].isTrue
+      && thread["settledOverride"].text != "settled"
+    return task["awaited"].isTrue || !["command", "monitor"].contains(kind) || wakes
+  }
+}
+
+/// The others show in the thread that started them, which tells how they went.
+private func isListed(_ thread: JSON) -> Bool {
+  let lineage = thread["lineage"]
+  return !isSubagent(thread) && !lineage["sideChat"].isTrue && !lineage["workflowStep"].isTrue
+    && thread["delegatedFrom"].isNull
+}
+
+/// Follows the same rules as `effectiveSnoozed` in packages/client-runtime, for a thread that needs
+/// nothing from the user. All times are written alike, so they compare as text.
+private func isSnoozed(_ thread: JSON, _ now: String) -> Bool {
+  guard let until = thread["snoozedUntil"].text, until > now else { return false }
+  let hasRequest = !thread["pendingRuntimeRequest"].isNull
+  if hasRequest || (thread["pendingGuestMessageCount"].number ?? 0) > 0 { return false }
+  guard (thread["activityRunStatus"].text ?? thread["status"].text) == "failed" else { return true }
+  guard let since = thread["snoozedAt"].text else { return false }
+  // Older environments do not say when it failed.
+  let end = thread.fields["latestRunCompletedAt"] ?? thread["updatedAt"]
+  return (end.text ?? "") <= since
+}
+
+private func isSubagent(_ thread: JSON) -> Bool {
+  thread["lineage"]["relationshipToParent"].text == "subagent"
 }
 
 /// What the thread needs from the user, by the rules of the other apps: a request, or work that
@@ -38,10 +145,12 @@ func waiting(in shell: JSON, of environmentID: String) throws -> [Waiting] {
 private func need(_ thread: JSON) -> JSON? {
   let request = thread["pendingRuntimeRequest"]
   if !request.isNull, !otherKinds.contains(request["kind"].text ?? "") {
-    let isSubagent = thread["lineage"]["relationshipToParent"].text == "subagent"
-    // The agent that started a subagent answers its questions.
-    let isForUser = request["userOnly"].isTrue || request["kind"].text != questionKind
-    if isForUser || !isSubagent { return request }
+    let isQuestion = request["kind"].text == questionKind
+    // The agent that started a subagent answers its questions, and the end of its run closes what
+    // it wanted to do.
+    let isForUser =
+      isQuestion ? request["userOnly"].isTrue : !thread["activityRunStatus"].isNull
+    if isForUser || !isSubagent(thread) { return request }
   }
   return thread["pendingBackgroundTasks"].items
     .filter { $0["needsUserAction"].isTrue }

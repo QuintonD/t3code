@@ -206,11 +206,7 @@ struct Requests: Sendable {
   }
 
   static func of(_ threadID: String, _ client: EnvironmentClient) async throws -> Requests {
-    // Whatever this leaves out, the environment always sends what a pending request asks.
-    let thread = try await client.read(
-      "threads/\(threadID)/bounded", "deferWork", "deferTurns", "compactItemBodies",
-      "pruneOffWindowMessages")
-    return try Requests(thread["projection"])
+    try Requests(await client.thread(threadID))
   }
 
   /// Nothing if it was closed without an answer, or is not known any more.

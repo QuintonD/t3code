@@ -41,6 +41,8 @@ private struct Rest: ViewModifier {
           Color.clear.contentShape(.rect).onTapGesture { hastyTaps += 1 }.ignoresSafeArea()
         }
       }
+      // A tap that does nothing would otherwise read as a watch that hangs.
+      .sensoryFeedback(.failure, trigger: hastyTaps)
       .task(id: now) {
         seen = nil
         guard now.isOnTop else { return }

@@ -12,9 +12,13 @@ watch until the thread is confirmed or you delete it. The environment needs a sp
 **Approve** or **Decline**, or tap or say an answer to its question. What is too long to read on a
 watch can only be declined there.
 
+Below them are the threads at work and a few that ended last. Open one to read what its agent said
+last, and tap **Reply** to say or type an answer. A reply stays on the watch until the environment
+has it.
+
 **Dictate** is also a shortcut: say "Dictate in Wristline" to Siri, or choose it in the Shortcuts app.
 
-The app has no notifications and does not reply to a thread yet.
+The app has no notifications yet.
 
 ## Build
 

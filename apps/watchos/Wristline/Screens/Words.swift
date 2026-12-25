@@ -30,6 +30,16 @@ extension Trouble {
   }
 }
 
+extension AgentThread.Status {
+  var words: LocalizedStringKey? {
+    switch self {
+    case .working: "Working"
+    case .failed: "Failed"
+    case .idle: nil
+    }
+  }
+}
+
 extension PairModel.Problem {
   var words: LocalizedStringResource {
     switch self {
@@ -71,6 +81,8 @@ extension Verdict {
 /// A message that takes the screen, with what can be done about it.
 struct Notice<Actions: View>: View {
   let text: LocalizedStringResource
+  /// What the actions are about, for `withoutHastyTaps`.
+  var subject: [Bool] = []
   @ViewBuilder let actions: Actions
 
   var body: some View {
@@ -81,7 +93,7 @@ struct Notice<Actions: View>: View {
       }
       .scenePadding(.horizontal)
     }
-    .withoutHastyTaps()
+    .withoutHastyTaps(subject: subject)
   }
 }
 
