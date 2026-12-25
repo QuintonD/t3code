@@ -36,6 +36,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Maven often turns away a build that downloads everything (429).
+          cache: gradle
+          cache-dependency-path: apps/wear/**/*.gradle.kts
 
       - name: Build, lint and test
         working-directory: apps/wear
