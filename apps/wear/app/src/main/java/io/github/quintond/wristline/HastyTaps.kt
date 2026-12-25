@@ -32,6 +32,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Longer than the pause between two taps of someone who does not look in between. */
 private const val REST_MILLIS = 800L
@@ -114,4 +115,5 @@ private fun Context.isAwake() = callbackFlow {
   registerReceiver(display, IntentFilter(Intent.ACTION_SCREEN_ON))
   send(getSystemService(PowerManager::class.java).isInteractive)
   awaitClose { unregisterReceiver(display) }
-}
+  // The news that it went on can come after this was asked, and is none then.
+}.distinctUntilChanged()
