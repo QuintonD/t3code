@@ -55,6 +55,9 @@ internal class Approval(
   val remarks = listOfNotNull(item?.text("reason"), offered["accept"], offered["decline"])
     .map(::drawn)
 
+  /** What made it ask although the thread runs with full access, if it does. */
+  val override = item?.text("fullAccessOverride")
+
   /** Everything that belongs to the decision. */
   val whole = (listOfNotNull(app, text) + remarks).joinToString("\n")
 }

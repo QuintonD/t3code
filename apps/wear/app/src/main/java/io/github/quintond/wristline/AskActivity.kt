@@ -215,8 +215,8 @@ private fun AskScreen(
 }
 
 /**
- * The buttons come after all of the text, so that nobody approves what they did not pass. Tight, so
- * that both show without scrolling below a short one.
+ * The buttons come after all that is approved, so that nobody approves what they did not pass.
+ * Tight, so that both show without scrolling below a short one.
  */
 @Composable
 private fun Request(
@@ -262,6 +262,11 @@ private fun Request(
           Text(stringResource(R.string.decline))
         }
       }
+    }
+    // Not needed to decide, so it may stay below the edge of a small screen.
+    approval.override?.let { cause ->
+      val isRule = cause == "ask_rule"
+      Detail(stringResource(if (isRule) R.string.asked_by_rule else R.string.asked_by_check))
     }
   }
 }
