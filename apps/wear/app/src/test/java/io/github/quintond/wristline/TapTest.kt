@@ -1,5 +1,6 @@
 package io.github.quintond.wristline
 
+import android.content.Intent
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
@@ -38,17 +39,7 @@ class TapTest {
   /** Approve comes to lie where "Try again" was. */
   @Test fun onlyATapAfterAMomentApprovesWhatTryAgainBrought() {
     environment.hidesThreads = true
-    val waiting = Waiting(
-      ENVIRONMENT,
-      THREAD,
-      REQUEST,
-      title = "Migrate",
-      project = null,
-      isQuestion = false,
-      isElsewhere = false,
-      since = null
-    )
-    Robolectric.buildActivity(AskActivity::class.java, AskActivity.intent(app, waiting)).setup()
+    Robolectric.buildActivity(AskActivity::class.java, AskActivity.intent(app, waiting())).setup()
     await(R.string.try_again)
     environment.hidesThreads = false
     rest()
@@ -68,6 +59,51 @@ class TapTest {
     await(R.string.approved)
     assertEquals("accept", environment.commands.single().getString("decision"))
   }
+
+  /** The request was left open, or lay below another screen, and nobody has looked at it since. */
+  @Test fun onlyATapAfterAMomentCountsWhenTheScreenComesBack() {
+    val screen =
+      Robolectric.buildActivity(AskActivity::class.java, AskActivity.intent(app, waiting())).setup()
+    await(R.string.approve)
+    val approve = centreOf(R.string.approve)
+    val returns = listOf(
+      { screen.pause().resume() },
+      // An always-on display that dozes leaves the screen resumed.
+      {
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
+        rest()
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+      }
+    )
+    for (comeBack in returns) {
+      rest()
+      comeBack()
+      shadowOf(Looper.getMainLooper()).idle()
+      rule.mainClock.advanceTimeBy(600)
+      // It ends when the moment is over, but what counts is when it began.
+      rule.onRoot().performTouchInput { down(approve) }
+      rest()
+      rule.onRoot().performTouchInput { up() }
+      rule.waitForIdle()
+      assertTrue(isShown(R.string.approve))
+    }
+
+    rest()
+    tap(approve)
+    await(R.string.approved)
+  }
+
+  private fun waiting() = Waiting(
+    ENVIRONMENT,
+    THREAD,
+    REQUEST,
+    title = "Migrate",
+    project = null,
+    isQuestion = false,
+    isElsewhere = false,
+    since = null
+  )
 
   private fun rest() = rule.mainClock.advanceTimeBy(1_000)
 

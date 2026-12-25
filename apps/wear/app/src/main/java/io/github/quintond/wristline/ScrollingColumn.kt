@@ -21,22 +21,21 @@ import androidx.wear.compose.material3.ScreenScaffold
 
 /**
  * Centred when it fits, and scrolled by touch or crown when it does not. [subject] is what its
- * buttons are about, for [withoutHastyTaps]. Where [takesHastyTaps], they only open other screens.
+ * buttons are about, for [withoutHastyTaps].
  */
 @Composable
 internal fun ScrollingColumn(
   edge: Dp = 32.dp,
   gap: Dp = 8.dp,
   subject: Any? = null,
-  takesHastyTaps: Boolean = false,
   content: @Composable ColumnScope.() -> Unit
 ) {
   val scroll = rememberScrollState()
   val focus = remember { FocusRequester() }
-  val taps = if (takesHastyTaps) Modifier else Modifier.withoutHastyTaps(subject)
   ScreenScaffold(scrollState = scroll) {
     Column(
-      modifier = taps
+      modifier = Modifier
+        .withoutHastyTaps(subject)
         .fillMaxSize()
         .requestFocusOnHierarchyActive()
         .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus)

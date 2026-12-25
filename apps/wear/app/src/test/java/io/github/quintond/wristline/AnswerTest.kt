@@ -356,6 +356,24 @@ class AnswerTest {
     assertNull(ReplyTo.of(recording))
   }
 
+  /** They did not count, so only the user may delete them. */
+  @Test fun wordsThatDidNotCountStayWhenThatIsFoundOutLater() {
+    environment.question = NAME
+    val recording = recorded(replyTo("$REQUEST name"))
+    val (first, other) = List(2) { AskModel(app, subject) }
+    await { first.state is AskState.Open && other.state is AskState.Open }
+    first.answer("Blue")
+    await { first.state is AskState.Answered }
+    environment.hidesThreads = true
+    other.answer("Red", recording)
+    await { other.state is AskState.Failed }
+
+    environment.hidesThreads = false
+    other.retry()
+    await { other.state is AskState.Closed }
+    assertTrue(recording.exists())
+  }
+
   /** The next request must not take the place of the one that the user spoke to. */
   @Test fun tryingAgainAfterALostRecordingStaysWithItsRequest() {
     environment.question = NAME

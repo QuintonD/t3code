@@ -20,7 +20,7 @@ import androidx.wear.compose.material3.Text
 
 /**
  * Switches the alerts on and off, and asks for the permission they need. A second quick tap must not
- * undo the first, also on home, which takes such taps.
+ * undo the first.
  */
 @Composable
 internal fun FollowButton() {
