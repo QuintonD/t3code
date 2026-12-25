@@ -53,11 +53,8 @@ struct AskView: View {
       VStack(alignment: .leading, spacing: 8) {
         if let refusal { Text(refusal.words) }
         heading
-        if let app = approval.app {
-          Text(app).font(.headline)
-        } else {
-          Text(title(of: approval.kind)).font(.headline)
-        }
+        Text(title(of: approval)).font(.headline)
+        if let app = approval.app { Text(app).font(.caption).foregroundStyle(.secondary) }
         if let text = approval.text {
           Text(text).font(approval.kind == "command" ? .body.monospaced() : .body)
         } else {
@@ -99,8 +96,10 @@ struct AskView: View {
     .withoutHastyTaps()
   }
 
-  private func title(of kind: String) -> LocalizedStringKey {
-    switch kind {
+  /// Asks only about what the watch can show.
+  private func title(of approval: Approval) -> LocalizedStringKey {
+    if approval.text == nil { return "Needs approval" }
+    return switch approval.kind {
     case "command": "Run a command?"
     case "file-read": "Read files?"
     case "file-change": "Change files?"
