@@ -138,20 +138,30 @@ internal class Notices(private val context: Context) {
   fun clearTooLate(subject: NamedThread, requestId: String) =
     manager.cancel(tag(subject, requestId), TOO_LATE)
 
-  /** What was said in [recording] has not arrived as far as anyone knows, for the reason in [text]. */
-  fun showUnsent(recording: File, text: String) {
-    val replyTo = ReplyTo.of(recording)
-    val open = SendActivity.intent(context, recording)
+  /** What was sent has not arrived as far as anyone knows, for the reason in [text]. */
+  fun showUnsent(outgoing: Outgoing, text: String) {
+    val recording = outgoing.recording
+    val subject = outgoing.subject
+    val open = when (outgoing) {
+      is Outgoing.Message -> SendActivity.intent(context, outgoing.recording)
+      is Outgoing.Reply ->
+        recording?.let { SendActivity.intent(context, it) }
+          ?: AskActivity.intent(context, outgoing.subject, outgoing.requestId)
+    }
     val notice = builder(Channel.ENDED, open)
-      .setContentTitle(replyTo?.title ?: recordedAt(context, recording))
-      .setSubText(replyTo?.run { placeOf(context, environmentId, project) })
+      .setContentTitle(subject?.title ?: recording?.let { recordedAt(context, it) })
+      .setSubText(subject?.run { placeOf(context, environmentId, project) })
       .say(text)
       .addAction(0, context.getString(R.string.open), activity(open))
       .setAutoCancel(true)
-    manager.notify(recording.name, UNSENT, notice.build())
+    manager.notify(tag(outgoing), UNSENT, notice.build())
   }
 
-  fun clearUnsent(recording: File) = manager.cancel(recording.name, UNSENT)
+  fun clearUnsent(outgoing: Outgoing) {
+    manager.cancel(tag(outgoing), UNSENT)
+    // What was said as an answer can have failed as a new thread too.
+    outgoing.recording?.let { manager.cancel(it.name, UNSENT) }
+  }
 
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
@@ -289,6 +299,11 @@ internal class Notices(private val context: Context) {
   /** One thread can have several such requests. */
   private fun tag(subject: NamedThread, requestId: String) =
     "${tag(subject.environmentId, subject.threadId)}/$requestId"
+
+  private fun tag(outgoing: Outgoing) = when (outgoing) {
+    is Outgoing.Message -> outgoing.recording.name
+    is Outgoing.Reply -> outgoing.key
+  }
 
   private enum class Channel { WAITING, ENDED, FOLLOWING }
 

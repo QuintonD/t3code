@@ -77,6 +77,10 @@ internal class AskModel(
   private val pairings = Pairings(application)
   val hearing = Hearing(pairings, environmentId)
   private val notices = Notices(application)
+  private val notice = UnsentNotice(
+    application,
+    shownId?.let { Outgoing.Reply(subject, it, unsent?.recording) }
+  )
   private val main = Handler(Looper.getMainLooper())
 
   /** Whether the user can see it. */
@@ -100,10 +104,16 @@ internal class AskModel(
   fun retry() {
     val failed = state as? AskState.Failed ?: return
     val claimed = failed.answer?.recordings.orEmpty().filter(SendModel::claim)
-    work(AskState.Loading, failed.requestId, claimed) {
+    val again = {
       val next = read(failed.requestId, failed.refusal, failed.given, failed.answer)
       if (next is AskState.Answered) forget(claimed)
       next
+    }
+    if (failed.requestId == null || failed.given == null) {
+      work(AskState.Loading, failed.requestId, claimed, action = again)
+    } else {
+      // Whoever leaves now may think that this sends the answer.
+      finishUnseen(AskState.Loading, failed.requestId, claimed, again)
     }
   }
 
@@ -113,6 +123,7 @@ internal class AskModel(
 
   fun onScreen(isOnScreen: Boolean) {
     this.isOnScreen = isOnScreen
+    notice.onScreen(isOnScreen)
     tellTooLate()
     if (isOnScreen) recheck()
   }
@@ -132,6 +143,7 @@ internal class AskModel(
 
   /** The user is done with what the screen says. */
   fun onRead() {
+    notice.onRead()
     (state as? AskState.Closed)?.isRead = true
   }
 
@@ -147,7 +159,7 @@ internal class AskModel(
   }
 
   /** Reads the request first. One that says something else by now is shown instead. */
-  private fun answer(tapped: Tapped) = work(AskState.Sending, tapped.requestId) {
+  private fun answer(tapped: Tapped) = finishUnseen(AskState.Sending, tapped.requestId) {
     val now = read(tapped.requestId, given = Verdict(tapped.approves))
     val approval = (now as? AskState.Open)?.ask as? Approval
     val isSame = approval?.whole == tapped.text
@@ -174,7 +186,7 @@ internal class AskModel(
       state = AskState.Unsure(answer, R.string.send_elsewhere)
       return
     }
-    work(AskState.Sending, answer.requestId, claimed) {
+    finishUnseen(AskState.Sending, answer.requestId, claimed) {
       when {
         !recordings.all(File::exists) ->
           AskState.Failed(R.string.send_gone, answer.requestId, answer.verdict)
@@ -256,6 +268,38 @@ internal class AskModel(
       }
     }
 
+  /** As [work], for what the user has answered. It goes on when they leave, and then tells a failure. */
+  private fun finishUnseen(
+    during: AskState,
+    requestId: String,
+    claimed: List<File> = emptyList(),
+    action: () -> AskState
+  ) {
+    notice.onSend(Outgoing.Reply(subject, requestId, claimed.firstOrNull()))
+    FollowService.beginSend(getApplication())
+    val onEnd = { next: AskState ->
+      problemOf(next)?.let(notice::onEnd)
+      FollowService.endSend(getApplication())
+    }
+    work(during, requestId, claimed, onEnd, action)
+  }
+
+  /** Why the answer did not count or may not have. [tellTooLate] does so for one that is closed. */
+  private fun problemOf(state: AskState): String? {
+    val app = getApplication<Application>()
+    return when (state) {
+      is AskState.Unsure -> app.getString(state.problem)
+      is AskState.Failed ->
+        state.refusal?.let { app.getString(R.string.send_answered, it) }
+          ?: app.getString(state.problem)
+      is AskState.Open ->
+        state.refusal?.let { app.getString(R.string.send_answered, it) } ?: app.getString(
+          if (state.ask is Questions) R.string.has_question else R.string.needs_approval
+        )
+      else -> null
+    }
+  }
+
   /**
    * [requestId] is the one it is about, or nothing if about whatever the thread waits for. The
    * [claimed] recordings are free again after it.
@@ -264,6 +308,7 @@ internal class AskModel(
     during: AskState,
     requestId: String? = null,
     claimed: List<File> = emptyList(),
+    onEnd: (AskState) -> Unit = {},
     action: () -> AskState
   ) {
     state = during
@@ -272,6 +317,7 @@ internal class AskModel(
       main.post {
         claimed.forEach(SendModel::release)
         settle(next, requestId)
+        onEnd(next)
       }
     }
   }
@@ -282,6 +328,7 @@ internal class AskModel(
     if (next is AskState.Open && next.refusal == null) ask(next, next.given)
     if (next !is AskState.Answered && next !is AskState.Closed) return
     notices.clear(environmentId, threadId, requestId)
+    requestId?.let { notice.onSettled(Outgoing.Reply(subject, it)) }
     tellTooLate()
     requestId?.let(::keepForThread)
   }

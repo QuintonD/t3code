@@ -4,6 +4,9 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 
 /**
  * Asks for the permission to notify while something is sent, because whoever leaves then can only be
@@ -12,21 +15,31 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
  */
 internal class NotifyQuestion(
   private val activity: ComponentActivity,
-  private val hasArrived: () -> Boolean
+  private val hasArrived: () -> Boolean = { false }
 ) {
   /** On a watch it covers the whole screen, which Android then stops as if the user had left. */
   var isOpen = false
     private set
+  private var wasAsked = false
   private val permission = activity.registerForActivityResult(RequestPermission()) { isAllowed ->
     isOpen = false
     if (isAllowed && hasArrived()) FollowService.start(activity)
   }
 
-  fun ask() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || Notices.allowed(activity)) return
+  /**
+   * For as long as something is sent. "Allow" would otherwise come to lie where the second of two
+   * quick taps lands, or over what the user reads once it is done.
+   */
+  suspend fun ask() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val name = Manifest.permission.POST_NOTIFICATIONS
-    if (isOpen || activity.shouldShowRequestPermissionRationale(name)) return
-    isOpen = true
-    permission.launch(name)
+    activity.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+      delay(REST_MILLIS)
+      val isRefused = activity.shouldShowRequestPermissionRationale(name)
+      if (wasAsked || isRefused || Notices.allowed(activity)) return@repeatOnLifecycle
+      wasAsked = true
+      isOpen = true
+      permission.launch(name)
+    }
   }
 }

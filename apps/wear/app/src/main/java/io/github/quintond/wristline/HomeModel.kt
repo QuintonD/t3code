@@ -51,8 +51,12 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   fun open() {
     close()
     paired = pairings.all()
-    unsent = SendModel.unsent(getApplication()).map { it to ReplyTo.of(it) }
+    readUnsent()
     links = paired.map { Link(it.environmentId) }.onEach(Link::follow)
+  }
+
+  fun readUnsent() {
+    unsent = SendModel.unsent(getApplication()).map { it to ReplyTo.of(it) }
   }
 
   fun close() = links.forEach(Link::close)

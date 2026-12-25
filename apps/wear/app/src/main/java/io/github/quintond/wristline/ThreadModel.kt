@@ -55,7 +55,7 @@ internal class ThreadModel(
   /** Why the environment did not take the last message. It stays until the user sends another. */
   @Volatile private var refusal: String? = null
 
-  private val notice = UnsentNotice(application, unsent)
+  private val notice = UnsentNotice(application, unsent?.let(Outgoing::Message))
 
   init {
     unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
@@ -151,7 +151,7 @@ internal class ThreadModel(
     }
     state = ThreadState.Sending
     refusal = null
-    notice.onSend(recording)
+    notice.onSend(Outgoing.Message(recording))
     FollowService.beginSend(getApplication())
     thread {
       // One that may have arrived goes first, because the environment knows only its own IDs.

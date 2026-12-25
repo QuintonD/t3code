@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -71,7 +72,7 @@ internal class SendModel private constructor(application: Application, val recor
 
   /** The user knows that the reply may have arrived. */
   private var isWarned = false
-  private val notice = UnsentNotice(application, recording)
+  private val notice = UnsentNotice(application, Outgoing.of(recording))
   private val names = Names(application)
   private val choices = application.getSharedPreferences("destination", Context.MODE_PRIVATE)
   private val main = Handler(Looper.getMainLooper())
@@ -234,7 +235,7 @@ internal class SendModel private constructor(application: Application, val recor
   private fun work(@StringRes step: Int, action: () -> SendState) {
     state = SendState.Working(step)
     claimed += recording
-    notice.onSend(recording)
+    notice.onSend(Outgoing.Message(recording))
     working[recording] = this
     FollowService.beginSend(getApplication())
     thread {
@@ -259,7 +260,10 @@ internal class SendModel private constructor(application: Application, val recor
     private val working = HashMap<File, SendModel>()
 
     /** The recordings that a screen is sending right now, which only one may do at a time. */
-    private val claimed = HashSet<File>()
+    private val claimed = mutableStateSetOf<File>()
+
+    /** For home, which can lie below such a screen or be opened meanwhile. */
+    val sending: Set<File> get() = claimed.toSet()
 
     /**
      * For a reply, until [release]. False if another screen sends the [recording] or has made it a

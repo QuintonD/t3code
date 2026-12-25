@@ -27,6 +27,8 @@ internal class ReplyTo(
     saved.optJSONObject("sent")
   )
 
+  val subject get() = NamedThread(environmentId, threadId, title, project)
+
   /** What a button to go on with it says. */
   val label get() = if (asked == null) R.string.send_reply else R.string.send_answer
 

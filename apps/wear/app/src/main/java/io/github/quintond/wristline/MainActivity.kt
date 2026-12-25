@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -59,6 +60,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
   val context = LocalContext.current
+  val sending = SendModel.sending
+  // One that has arrived is gone, and one that has not can be sent again.
+  LaunchedEffect(sending) { model.readUnsent() }
   // Dictate listens at once, so it may not take the second tap on Done. FollowButton guards itself.
   ScrollingColumn(edge = 26.dp, gap = 4.dp, onlyOpens = true) {
     val count = model.waiting.size
@@ -90,7 +94,8 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
     for ((recording, replyTo) in model.unsent) {
       FilledTonalButton(onClick = { onOpen(SendActivity.intent(context, recording)) }) {
         Column {
-          Text(stringResource(replyTo?.label ?: R.string.send_recording))
+          val label = replyTo?.label ?: R.string.send_recording
+          Text(stringResource(if (recording in sending) R.string.sending else label))
           if (replyTo != null || model.unsent.size > 1) {
             Text(
               replyTo?.title ?: recordedAt(recording),

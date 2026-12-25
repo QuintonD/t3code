@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -64,6 +65,8 @@ class AskActivity : ComponentActivity() {
     }
   }
 
+  private val question = NotifyQuestion(this)
+
   private var isNew = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,6 +77,7 @@ class AskActivity : ComponentActivity() {
     // Now, because the content can wait until the watch is unlocked, and a tap before that is void.
     val model = model
     setContent {
+      if (model.state == AskState.Sending) LaunchedEffect(Unit) { question.ask() }
       WristlineTheme {
         AskScreen(
           model,
@@ -110,11 +114,12 @@ class AskActivity : ComponentActivity() {
   private fun closeIfDone() {
     val state = model.state
     val isDone = state is AskState.Answered || (state is AskState.Closed && state.refusedId == null)
-    val isLeft = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val isLeft = !question.isOpen && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     if (isDone && isLeft && !isChangingConfigurations) finish()
   }
 
   private fun listen(asked: String) {
+    model.onRead()
     val replyTo = ReplyTo(
       intent.getStringExtra(ENVIRONMENT)!!,
       intent.getStringExtra(THREAD)!!,
@@ -161,23 +166,26 @@ class AskActivity : ComponentActivity() {
         // request again for the notification of a newer one.
         .setIdentifier("${waiting.environmentId}/${waiting.threadId}/${waiting.requestId}")
 
-    /** Goes on with the [unsent] recording of an answer to the question [asked]. */
-    fun intent(context: Context, replyTo: ReplyTo, asked: String, unsent: File): Intent {
-      val requestId = Questions.requestOf(asked)
+    /** For an answer to [requestId] that may not have arrived. */
+    fun intent(context: Context, subject: NamedThread, requestId: String): Intent {
       val waiting = Waiting(
-        replyTo.environmentId,
-        replyTo.threadId,
+        subject.environmentId,
+        subject.threadId,
         requestId,
-        replyTo.title,
-        replyTo.project,
-        isQuestion = true,
+        subject.title,
+        subject.project,
+        isQuestion = false,
         isElsewhere = false,
         since = null
       )
       return intent(context, waiting, requestId)
+    }
+
+    /** Goes on with the [unsent] recording of an answer to the question [asked]. */
+    fun intent(context: Context, replyTo: ReplyTo, asked: String, unsent: File): Intent =
+      intent(context, replyTo.subject, Questions.requestOf(asked))
         .putExtra(ASKED, asked)
         .putExtra(UNSENT, unsent.path)
-    }
 
     /** Answers the [approval] that a notification showed, if it is still the same. */
     fun intent(context: Context, waiting: Waiting, approval: Approval, approves: Boolean): Intent =

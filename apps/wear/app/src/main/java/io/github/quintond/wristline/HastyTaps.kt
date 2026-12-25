@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** Longer than the pause between two taps of someone who does not look in between. */
-private const val REST_MILLIS = 800L
+internal const val REST_MILLIS = 800L
 
 private class Rest(isOver: Boolean) {
   var isOver by mutableStateOf(isOver)

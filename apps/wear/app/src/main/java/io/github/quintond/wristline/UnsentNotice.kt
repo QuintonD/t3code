@@ -3,28 +3,61 @@ package io.github.quintond.wristline
 import android.content.Context
 import java.io.File
 
+/** What the user sends, and how they get back to it. */
+internal sealed interface Outgoing {
+  val recording: File?
+  val subject: NamedThread?
+
+  class Message(override val recording: File) : Outgoing {
+    override val subject get() = ReplyTo.of(recording)?.subject
+  }
+
+  /** To the request [requestId], without a [recording] if it was only tapped. */
+  class Reply(
+    override val subject: NamedThread,
+    val requestId: String,
+    override val recording: File? = null
+  ) : Outgoing {
+    val key = "${subject.environmentId}/${subject.threadId}/$requestId"
+  }
+
+  companion object {
+    fun of(recording: File): Outgoing = ReplyTo.of(recording)?.run {
+      asked?.let { Reply(subject, Questions.requestOf(it), recording) }
+    } ?: Message(recording)
+  }
+}
+
 /**
- * Tells why sending a [recording] failed if the user has not seen it: whoever leaves while it is
- * sent would take it for done. Only for the main thread.
+ * Tells why sending something failed if the user has not seen it: whoever leaves while it is sent
+ * would take it for done. Only for the main thread.
  */
-internal class UnsentNotice(context: Context, private var recording: File?) {
+internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   private val notices = Notices(context)
   private var problem: String? = null
   private var isOnScreen = false
 
   /** Another screen may have sent or deleted it since. */
-  val isGone get() = recording?.exists() == false
+  val isGone get() = outgoing?.recording?.exists() == false
 
-  fun onSend(recording: File) {
-    this.recording = recording
+  fun onSend(outgoing: Outgoing) {
+    this.outgoing = outgoing
     problem = null
-    notices.clearUnsent(recording)
+    if (outgoing is Outgoing.Reply) settled -= outgoing.key
+    notices.clearUnsent(outgoing)
+  }
+
+  /** The request is answered or closed, so an earlier try that failed does not matter any more. */
+  fun onSettled(request: Outgoing.Reply) {
+    problem = null
+    settled += request.key
+    notices.clearUnsent(request)
   }
 
   /** Without a [problem] it has arrived. */
   fun onEnd(problem: String?) {
     this.problem = problem
-    if (problem == null) recording?.let(notices::clearUnsent) else tell()
+    if (problem == null) outgoing?.let(notices::clearUnsent) else tell()
   }
 
   fun onScreen(isOnScreen: Boolean) {
@@ -32,7 +65,7 @@ internal class UnsentNotice(context: Context, private var recording: File?) {
     this.isOnScreen = isOnScreen
     if (isOnScreen) {
       problem = null
-      recording?.let(notices::clearUnsent)
+      outgoing?.let(notices::clearUnsent)
     } else {
       tell()
     }
@@ -44,8 +77,14 @@ internal class UnsentNotice(context: Context, private var recording: File?) {
   }
 
   private fun tell() {
-    val recording = recording ?: return
+    val outgoing = outgoing ?: return
     val problem = problem ?: return
-    if (!isOnScreen && !isGone) notices.showUnsent(recording, problem)
+    val isSettled = outgoing is Outgoing.Reply && outgoing.key in settled
+    if (!isOnScreen && !isGone && !isSettled) notices.showUnsent(outgoing, problem)
+  }
+
+  private companion object {
+    /** Another screen can still wait for its own try, or be left only later. */
+    val settled = HashSet<String>()
   }
 }

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModelProvider
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -13,6 +14,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -511,6 +513,161 @@ class AnswerTest {
     await { same.state is AskState.Answered }
     assertEquals("$sent", "${ReplyTo.of(recording)!!.sent}")
   }
+
+  /** Whoever leaves while something is sent takes it for done. */
+  @Test fun aFailureThatNobodySawIsToldOnce() {
+    for (sending in everySending()) {
+      environment.losesAnswers = true
+      sending.begin()
+      sending.onScreen(false)
+      await { sending.hasFailed() }
+      val notice = told().single()
+      assertEquals(
+        app.getString(sending.problem),
+        notice.extras.getString(Notification.EXTRA_TEXT)
+      )
+      assertTrue(sending.opens.filterEquals(shadowOf(notice.contentIntent).savedIntent))
+
+      sending.onScreen(true)
+      assertTrue(told().isEmpty())
+      sending.onScreen(false)
+      assertTrue(told().isEmpty())
+    }
+  }
+
+  /** The first screen can still wait for its own answer, or is left only after the second. */
+  @Test fun aFailureIsForgottenOnceTheRequestIsAnswered() {
+    for (isLeftFirst in listOf(true, false)) {
+      environment.reopen()
+      environment.losesAnswers = true
+      val first = asking(Tapped(REQUEST, PROMPT, approves = true))
+      first.onScreen(true)
+      await { first.state is AskState.Unsure }
+      if (isLeftFirst) first.onScreen(false)
+      assertEquals(isLeftFirst, told().isNotEmpty())
+
+      environment.losesAnswers = false
+      val second = asking(Tapped(REQUEST, PROMPT, approves = true))
+      await { second.state is AskState.Answered }
+      first.onScreen(false)
+      assertTrue(told().isEmpty())
+    }
+  }
+
+  @Test fun aTapThatCouldNotBeSentIsTold() {
+    environment.hidesThreads = true
+    val model = asking(Tapped(REQUEST, PROMPT, approves = true))
+    await { model.state is AskState.Failed }
+    assertEquals(1, told().size)
+
+    // This only reads, but whoever leaves takes it for the approval.
+    model.onScreen(true)
+    environment.hidesThreads = false
+    model.retry()
+    model.onScreen(false)
+    await { model.state is AskState.Open }
+    val text = told().single().extras.getString(Notification.EXTRA_TEXT)
+    assertEquals(app.getString(R.string.needs_approval), text)
+    assertTrue(environment.commands.isEmpty())
+  }
+
+  /** Android soon freezes an app that the user has left, unless a service holds it. */
+  @Test fun aServiceHoldsTheAppForAsLongAsItSends() {
+    for (sending in everySending()) {
+      environment.losesAnswers = true
+      sending.begin()
+      val start = shadowOf(app).nextStartedService
+      val service = Robolectric.buildService(FollowService::class.java, start).create()
+      service.startCommand(0, 1)
+      val shadow = shadowOf(service.get())
+      assertNotNull(shadow.lastForegroundNotification)
+      assertFalse(shadow.isStoppedBySelf)
+
+      await { sending.hasFailed() }
+      service.withIntent(shadowOf(app).nextStartedService).startCommand(0, 2)
+      assertTrue(shadow.isStoppedBySelf)
+      service.destroy()
+    }
+  }
+
+  /** Something under way, on a screen that the user can leave. */
+  private class Sending(
+    val begin: () -> Unit,
+    val onScreen: (Boolean) -> Unit,
+    val hasFailed: () -> Boolean,
+    @StringRes val problem: Int,
+    val opens: Intent
+  )
+
+  /** All that the watch sends for the user, each made ready only when it is its turn. */
+  private fun everySending() = sequence {
+    val unconfirmed = R.string.approval_unconfirmed
+    val approval = opened()
+    yield(
+      Sending(
+        { approval.send(Answer(approval.shown(), approves = true)) },
+        approval::onScreen,
+        { approval.state is AskState.Unsure },
+        unconfirmed,
+        AskActivity.intent(app, subject, REQUEST)
+      )
+    )
+
+    environment.reopen()
+    lateinit var tapped: AskModel
+    yield(
+      Sending(
+        { tapped = asking(Tapped(REQUEST, PROMPT, approves = true)) },
+        { tapped.onScreen(it) },
+        { tapped.state is AskState.Unsure },
+        unconfirmed,
+        AskActivity.intent(app, subject, REQUEST)
+      )
+    )
+
+    environment.reopen()
+    environment.question = NAME
+    val answer = opened()
+    val spoken = recorded(replyTo("$REQUEST name"))
+    yield(
+      Sending(
+        { answer.answer("Red", spoken) },
+        answer::onScreen,
+        { answer.state is AskState.Unsure },
+        unconfirmed,
+        SendActivity.intent(app, spoken)
+      )
+    )
+
+    val reply = ThreadModel(app, ENVIRONMENT, THREAD)
+    val message = FollowUp(THREAD, "Use the other table", recorded(replyTo(), at = 1766000000001))
+    yield(
+      Sending(
+        { reply.send(message) },
+        reply::onScreen,
+        { reply.state is ThreadState.Unsure },
+        unconfirmed,
+        SendActivity.intent(app, message.recording)
+      )
+    )
+
+    // It asks for the projects first.
+    environment.losesAnswers = false
+    val start = SendModel.of(app, recorded(at = 1766000000002))
+    await { start.project != null }
+    yield(
+      Sending(
+        start::start,
+        start::onScreen,
+        { start.state is SendState.Unsure },
+        R.string.send_unconfirmed,
+        SendActivity.intent(app, start.recording)
+      )
+    )
+  }
+
+  private fun told() = app.getSystemService(NotificationManager::class.java).activeNotifications
+    .map { it.notification }
 
   private fun recorded(replyTo: ReplyTo? = null, at: Long = 1766000000000): File {
     val recording = File(app.filesDir, "recordings/$at.pcm")
