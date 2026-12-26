@@ -59,6 +59,7 @@ internal class ThreadModel(
   @Volatile private var followReply: (() -> Unit)? = null
 
   private val notice = UnsentNotice(application, unsent?.let(Outgoing::Message))
+  private var looks = 0
 
   init {
     unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
@@ -117,9 +118,11 @@ internal class ThreadModel(
     }
     val before = state
     if (before !is ThreadState.Open && before != ThreadState.Loading) return
+    val look = ++looks
     thread {
       val next = read()
-      main.post { if (state === before) state = next }
+      // An older look can end first, with a request that is closed by now.
+      main.post { if (look == looks && state === before) state = next }
     }
   }
 
