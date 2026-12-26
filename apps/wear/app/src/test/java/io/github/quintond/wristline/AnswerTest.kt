@@ -3,6 +3,7 @@ package io.github.quintond.wristline
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -525,12 +526,7 @@ class AnswerTest {
       sending.begin()
       sending.onScreen(false)
       await { sending.hasFailed() }
-      val notice = told().single()
-      assertEquals(
-        app.getString(sending.problem),
-        notice.extras.getString(Notification.EXTRA_TEXT)
-      )
-      assertTrue(sending.opens.filterEquals(shadowOf(notice.contentIntent).savedIntent))
+      assertTold(sending)
 
       sending.onScreen(true)
       assertTrue(told().isEmpty())
@@ -561,10 +557,14 @@ class AnswerTest {
   /** Android can end the app at any time, and then brings back only its service. */
   @Test fun whatAndroidCutOffIsTold() {
     val disk = app.getSharedPreferences("under_way", Context.MODE_PRIVATE)
+    var left = emptyMap<String, Any?>()
     for (sending in everySending()) {
       environment.losesAnswers = true
       sending.begin()
-      val left = disk.all
+      left = disk.all
+      // It only holds the app for this, which is not to be taken for alerts.
+      val holds = Robolectric.buildService(FollowService::class.java).create()
+      holds.get().onStartCommand(shadowOf(app).nextStartedService, 0, 1)
       await { sending.hasFailed() }
       assertTrue(disk.all.isEmpty())
       app.getSystemService(NotificationManager::class.java).cancelAll()
@@ -572,12 +572,7 @@ class AnswerTest {
       disk.edit { for ((id, saved) in left) putString(id, saved as String) }
       val service = Robolectric.buildService(FollowService::class.java).create()
       service.get().onStartCommand(null, 0, 1)
-      val notice = told().single()
-      assertEquals(
-        app.getString(sending.problem),
-        notice.extras.getString(Notification.EXTRA_TEXT)
-      )
-      assertTrue(sending.opens.filterEquals(shadowOf(notice.contentIntent).savedIntent))
+      assertTold(sending)
       assertTrue(disk.all.isEmpty())
       // The alerts were not on.
       assertFalse(FollowService.isRunning)
@@ -585,6 +580,12 @@ class AnswerTest {
       service.destroy()
       app.getSystemService(NotificationManager::class.java).cancelAll()
     }
+
+    // Or the user opens the app before Android brings the service back.
+    disk.edit { for ((id, saved) in left) putString(id, saved as String) }
+    val home = Robolectric.buildActivity(MainActivity::class.java).create()
+    assertEquals(1, told().size)
+    home.destroy()
 
     // They were, and nobody destroys a service whose app is ended.
     Robolectric.buildService(FollowService::class.java).create().startCommand(0, 1)
@@ -618,7 +619,8 @@ class AnswerTest {
       sending.begin()
       val start = shadowOf(app).nextStartedService
       val service = Robolectric.buildService(FollowService::class.java, start).create()
-      service.startCommand(0, 1)
+      // Or Android would not bring it back to tell what it cut off.
+      assertEquals(Service.START_STICKY, service.get().onStartCommand(start, 0, 1))
       val shadow = shadowOf(service.get())
       assertNotNull(shadow.lastForegroundNotification)
       assertFalse(shadow.isStoppedBySelf)
@@ -706,6 +708,15 @@ class AnswerTest {
     )
   }
 
+  /** Once, with the reason and the way back, on the channel that alerts. */
+  private fun assertTold(sending: Sending) {
+    val notice = told().single()
+    val text = notice.extras.getString(Notification.EXTRA_TEXT)
+    assertEquals(app.getString(sending.problem), text)
+    assertTrue(sending.opens.filterEquals(shadowOf(notice.contentIntent).savedIntent))
+    assertEquals("WAITING", notice.channelId)
+  }
+
   private fun told() = app.getSystemService(NotificationManager::class.java).activeNotifications
     .map { it.notification }
 
@@ -750,16 +761,8 @@ class AnswerTest {
 
   private fun AskModel.shown() = (state as AskState.Open).ask as Approval
 
-  private fun waiting() = Waiting(
-    ENVIRONMENT,
-    THREAD,
-    REQUEST,
-    title = "Migrate",
-    project = null,
-    isQuestion = false,
-    isElsewhere = false,
-    since = null
-  )
+  private fun waiting() =
+    Waiting(ENVIRONMENT, THREAD, REQUEST, "Migrate", null, isQuestion = false, false, null)
 
   /** The models work on threads of their own and tell the main one, which is this. */
   private fun await(isDone: () -> Boolean) {

@@ -63,6 +63,16 @@ class TapTest {
     assertEquals("accept", environment.commands.single().getString("decision"))
   }
 
+  /** The two have no words on them, and stand side by side. */
+  @Test fun theCrossDeclines() {
+    Robolectric.buildActivity(AskActivity::class.java, AskActivity.intent(app, waiting())).setup()
+    await(R.string.decline)
+    rest()
+    tap(centreOf(R.string.decline))
+    await(R.string.declined)
+    assertEquals("decline", environment.commands.single().getString("decision"))
+  }
+
   /** The request was left open, or lay below another screen, and nobody has looked at it since. */
   @Test fun onlyATapAfterAMomentCountsWhenTheScreenComesBack() {
     val screen =
