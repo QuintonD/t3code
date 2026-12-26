@@ -67,6 +67,7 @@ internal class SendModel private constructor(application: Application, val recor
     private set
   var state by mutableStateOf<SendState>(SendState.Choose())
     private set
+  private var asksProject = false
   private val saved = startOf(recording)
   private var replyTo: ReplyTo? = null
 
@@ -157,6 +158,7 @@ internal class SendModel private constructor(application: Application, val recor
   /** With [asksProject] the project is asked for next, once the projects are known. */
   fun choose(chosen: Pairing, asksProject: Boolean = false) {
     environment = chosen
+    this.asksProject = asksProject
     project = null
     offer = Offer.Loading
     show(SendState.Choose())
@@ -171,6 +173,11 @@ internal class SendModel private constructor(application: Application, val recor
         if (asksProject && several && state is SendState.Choose) show(SendState.PickProject)
       }
     }
+  }
+
+  /** Whoever picked the computer still has to be asked for the project. */
+  fun retry() {
+    environment?.let { choose(it, asksProject) }
   }
 
   private fun receive(from: Pairing, answer: Offer) {

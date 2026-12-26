@@ -241,7 +241,7 @@ private fun Choose(model: SendModel, problem: Int?) = ScrollingColumn(
     Offer.Loading -> Announced(stringResource(R.string.loading))
     is Offer.Failed -> {
       Announced(stringResource(offer.problem))
-      Button(onClick = { model.environment?.let(model::choose) }) {
+      Button(onClick = model::retry) {
         Text(stringResource(R.string.try_again))
       }
     }
