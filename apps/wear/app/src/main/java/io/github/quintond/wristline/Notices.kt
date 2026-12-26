@@ -21,6 +21,8 @@ private const val QUESTION_LENGTH = 500
 private const val SUMMARY_LENGTH = 140
 private const val REQUEST = "request"
 private const val BARE = "bare"
+private const val PROJECT = "project"
+private const val APPROVES = "approves"
 
 /** The notifications of this app: one for each thread that needs the user or has ended. */
 internal class Notices(private val context: Context) {
@@ -155,7 +157,21 @@ internal class Notices(private val context: Context) {
       .say(text)
       .addAction(0, context.getString(R.string.open), activity(open))
       .setAutoCancel(true)
+    (outgoing as? Outgoing.Reply)?.approves?.let { approves ->
+      notice.extras.putString(PROJECT, subject?.project)
+      notice.extras.putBoolean(APPROVES, approves)
+    }
     manager.notify(tag(outgoing), UNSENT, notice.build())
+  }
+
+  /** The decision on the request [requestId] that did not arrive, while the user is still told so. */
+  fun unsentDecision(environmentId: String, threadId: String, requestId: String): Outgoing.Reply? {
+    val tag = "${tag(environmentId, threadId)}/$requestId"
+    val extras = active(UNSENT).find { it.tag == tag }?.notification?.extras
+    if (extras?.containsKey(APPROVES) != true) return null
+    val title = "${extras.getCharSequence(Notification.EXTRA_TITLE)}"
+    val subject = NamedThread(environmentId, threadId, title, extras.getString(PROJECT))
+    return Outgoing.Reply(subject, requestId, approves = extras.getBoolean(APPROVES))
   }
 
   fun clearUnsent(outgoing: Outgoing) {

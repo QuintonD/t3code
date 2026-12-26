@@ -16,11 +16,15 @@ internal sealed interface Outgoing {
     override val id get() = recording.name
   }
 
-  /** To the request [requestId], without a [recording] if it was only tapped. */
+  /**
+   * To the request [requestId], without a [recording] if it was only tapped. For an approval it
+   * holds whether the user [approves].
+   */
   class Reply(
     override val subject: NamedThread,
     val requestId: String,
-    override val recording: File? = null
+    override val recording: File? = null,
+    val approves: Boolean? = null
   ) : Outgoing {
     val key = "${subject.environmentId}/${subject.threadId}/$requestId"
     override val id get() = recording?.name ?: key

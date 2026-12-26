@@ -579,9 +579,30 @@ class FollowService : Service() {
     }
 
     private fun onClosed(threadId: String) {
-      shown.remove(threadId)?.let { notices.clearUnsent(environmentId, threadId, requestId = it) }
+      shown.remove(threadId)?.let { forgetUnsent(threadId, requestId = it) }
       unread.remove(threadId)
       notices.clear(environmentId, threadId)
+    }
+
+    /**
+     * An answer that failed does not matter any more, unless someone decided the opposite. While
+     * that cannot be read, its notification stays, and leads to a screen that says what counted.
+     */
+    private fun forgetUnsent(threadId: String, requestId: String) {
+      fun decision() = notices.unsentDecision(environmentId, threadId, requestId)
+      if (decision() == null) return notices.clearUnsent(environmentId, threadId, requestId)
+      thread {
+        val requests = awake { ask { it.requests(threadId) } } ?: return@thread
+        val counted = requests.verdictOf(requestId)
+        synchronized(notices) {
+          // The user may have opened it meanwhile, where they were told.
+          val given = decision()
+          if (given == null || isClosed) return@thread
+          notices.clearUnsent(given)
+          counted?.takeIf { it.approves == given.approves?.not() }
+            ?.let { notices.showTooLate(given.subject, requestId, it.instead) }
+        }
+      }
     }
 
     private fun tell(ended: Ended) {

@@ -63,6 +63,7 @@ internal class UnderWay(private val context: Context) {
       .put(TITLE, subject.title)
       .put(PROJECT, subject.project)
       .put(REQUEST, requestId)
+      .put(APPROVES, approves)
   }
 
   private fun outgoingOf(json: JSONObject): Outgoing {
@@ -73,7 +74,8 @@ internal class UnderWay(private val context: Context) {
       json.getString(TITLE),
       json.text(PROJECT)
     )
-    return Outgoing.Reply(subject, json.getString(REQUEST))
+    val approves = json.opt(APPROVES) as? Boolean
+    return Outgoing.Reply(subject, json.getString(REQUEST), approves = approves)
   }
 
   private companion object {
@@ -83,6 +85,7 @@ internal class UnderWay(private val context: Context) {
     const val TITLE = "title"
     const val PROJECT = "project"
     const val REQUEST = "request"
+    const val APPROVES = "approves"
 
     /** What each mark of this process is for, which tells their end itself. */
     val begun = HashMap<String, String>()

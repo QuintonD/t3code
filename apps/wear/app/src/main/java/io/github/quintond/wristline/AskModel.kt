@@ -113,7 +113,7 @@ internal class AskModel(
       work(AskState.Loading, failed.requestId, claimed, action = again)
     } else {
       // Whoever leaves now may think that this sends the answer.
-      finishUnseen(AskState.Loading, failed.requestId, claimed, again)
+      finishUnseen(AskState.Loading, failed.requestId, failed.given, claimed, again)
     }
   }
 
@@ -159,11 +159,14 @@ internal class AskModel(
   }
 
   /** Reads the request first. One that says something else by now is shown instead. */
-  private fun answer(tapped: Tapped) = finishUnseen(AskState.Sending, tapped.requestId) {
-    val now = read(tapped.requestId, given = Verdict(tapped.approves))
-    val approval = (now as? AskState.Open)?.ask as? Approval
-    val isSame = approval?.whole == tapped.text
-    if (approval != null && isSame) deliver(Answer(approval, tapped.approves)) else now
+  private fun answer(tapped: Tapped) {
+    val given = Verdict(tapped.approves)
+    finishUnseen(AskState.Sending, tapped.requestId, given) {
+      val now = read(tapped.requestId, given = given)
+      val approval = (now as? AskState.Open)?.ask as? Approval
+      val isSame = approval?.whole == tapped.text
+      if (approval != null && isSame) deliver(Answer(approval, tapped.approves)) else now
+    }
   }
 
   /** Goes to the question after those that were [given], with what was kept for it. */
@@ -186,7 +189,7 @@ internal class AskModel(
       state = AskState.Unsure(answer, R.string.send_elsewhere)
       return
     }
-    finishUnseen(AskState.Sending, answer.requestId, claimed) {
+    finishUnseen(AskState.Sending, answer.requestId, answer.verdict, claimed) {
       when {
         !recordings.all(File::exists) ->
           AskState.Failed(R.string.send_gone, answer.requestId, answer.verdict)
@@ -273,10 +276,11 @@ internal class AskModel(
   private fun finishUnseen(
     during: AskState,
     requestId: String,
+    given: Verdict,
     claimed: List<File> = emptyList(),
     action: () -> AskState
   ) {
-    notice.onSend(Outgoing.Reply(subject, requestId, claimed.firstOrNull()))
+    notice.onSend(Outgoing.Reply(subject, requestId, claimed.firstOrNull(), given.approves))
     FollowService.beginSend(getApplication())
     val onEnd = { next: AskState ->
       problemOf(next)?.let(notice::onEnd)
