@@ -23,7 +23,11 @@ android {
       signingConfig = signingConfigs.getByName("debug")
     }
   }
-  testOptions.unitTests.isIncludeAndroidResources = true
+  testOptions.unitTests {
+    isIncludeAndroidResources = true
+    // The tests are over before the slower, optimising compiler pays off.
+    all { it.jvmArgs("-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC") }
+  }
 }
 
 kotlin { jvmToolchain(21) }
