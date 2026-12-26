@@ -24,18 +24,20 @@ jobs:
     permissions:
       actions: read
     outputs:
-      runs: ${{ steps.runs.outputs.runs }}
+      passed: ${{ steps.runs.outputs.passed }}
     steps:
       - id: runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fork-wear-build.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)" || runs=0
-          echo "runs=$runs" | tee -a "$GITHUB_OUTPUT"
+          echo "Runs of this commit that passed: $runs"
+          # Whatever is not a number above zero proves nothing, so everything runs.
+          if [[ "$runs" =~ ^[1-9][0-9]*$ ]]; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi
 
   build:
     needs: tested
-    if: needs.tested.outputs.runs == '0'
+    if: needs.tested.outputs.passed != 'true'
     name: Build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -65,7 +67,7 @@ jobs:
 
   kotlin-lint:
     needs: tested
-    if: needs.tested.outputs.runs == '0'
+    if: needs.tested.outputs.passed != 'true'
     name: ktlint and detekt
     runs-on: ubuntu-24.04
     timeout-minutes: 15
