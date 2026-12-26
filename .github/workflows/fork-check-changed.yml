@@ -17,7 +17,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A merge into `watch` pushes the commit its branch has just tested.
+  tested:
+    name: Tested before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      runs: ${{ steps.runs.outputs.runs }}
+    steps:
+      - id: runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fork-check-changed.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)" || runs=0
+          echo "runs=$runs" | tee -a "$GITHUB_OUTPUT"
+
   check-changed:
+    needs: tested
+    if: needs.tested.outputs.runs == '0'
     name: check:changed
     runs-on: ubuntu-24.04
     timeout-minutes: 60
