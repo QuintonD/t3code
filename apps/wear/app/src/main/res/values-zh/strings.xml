@@ -46,6 +46,7 @@
   <string name="remove_question">从这块手表移除 %1$s？</string>
   <string name="remove_detail">如需同时结束登录，请在 T3 Code 的“共享与访问”中撤销 Wristline 的授权。</string>
   <string name="remove">移除</string>
+  <string name="remove_failed">未能移除。这块手表的存储空间可能已满。</string>
   <string name="send_reply">发送回复</string>
   <string name="send_answer">发送回答</string>
   <string name="reply_unconfirmed">它可能已经送达。</string>

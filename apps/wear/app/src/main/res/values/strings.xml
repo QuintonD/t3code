@@ -47,6 +47,7 @@
   <string name="remove_question">Remove %1$s from this watch?</string>
   <string name="remove_detail">To end its sign-in too, revoke Wristline under Sharing &amp; access in T3 Code.</string>
   <string name="remove">Remove</string>
+  <string name="remove_failed">Not removed. The storage of this watch may be full.</string>
   <string name="send_reply">Send reply</string>
   <string name="send_answer">Send answer</string>
   <string name="reply_unconfirmed">It may have arrived.</string>

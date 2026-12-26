@@ -46,6 +46,7 @@
   <string name="remove_question">%1$s von dieser Uhr entfernen?</string>
   <string name="remove_detail">Um auch die Anmeldung zu beenden, widerrufe Wristline unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
   <string name="remove">Entfernen</string>
+  <string name="remove_failed">Nicht entfernt. Der Speicher dieser Uhr ist vielleicht voll.</string>
   <string name="send_reply">Nachricht senden</string>
   <string name="send_answer">Antwort auf Frage senden</string>
   <string name="reply_unconfirmed">Sie ist vielleicht angekommen.</string>

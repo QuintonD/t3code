@@ -46,6 +46,7 @@
   <string name="remove_question">Retirer %1$s de cette montre ?</string>
   <string name="remove_detail">Pour mettre aussi fin à la session, révoquez Wristline sous « Partage et accès » dans T3 Code.</string>
   <string name="remove">Retirer</string>
+  <string name="remove_failed">Non retiré. Le stockage de cette montre est peut-être plein.</string>
   <string name="send_reply">Envoyer le message</string>
   <string name="send_answer">Envoyer la réponse à la question</string>
   <string name="reply_unconfirmed">L’envoi a peut-être abouti.</string>

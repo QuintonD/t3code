@@ -92,7 +92,7 @@ class SendActivity : ComponentActivity() {
     super.onResume()
     // Not in onStart, which comes before a new intent: this one's failure is not seen then.
     model.onScreen(true)
-    model.lookForPairing()
+    model.lookForPairings()
   }
 
   override fun onStop() {

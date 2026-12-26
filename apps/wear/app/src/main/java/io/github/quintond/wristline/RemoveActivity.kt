@@ -32,30 +32,32 @@ private fun RemoveScreen(onDone: () -> Unit) {
   val all = remember { Pairings(context).all() }
   val names = remember { Names(context) }
   var pickedId by rememberSaveable { mutableStateOf(all.singleOrNull()?.environmentId) }
-  var isRemoved by rememberSaveable { mutableStateOf(false) }
-  if (isRemoved) {
-    Notice(R.string.remove_detail, R.string.done, onDone)
-    return
-  }
+  // Null until it was tried.
+  var isRemoved by rememberSaveable { mutableStateOf<Boolean?>(null) }
   val picked = all.find { it.environmentId == pickedId }
-  if (picked == null) {
-    // Home and the alerts give the address, and other screens the name.
-    val label = { pairing: Pairing ->
-      listOf(names.of(pairing, all), pairing.address.shown()).distinct().joinToString("\n")
+  when {
+    isRemoved == true -> Notice(R.string.remove_detail, R.string.done, onDone)
+    isRemoved == false -> Notice(R.string.remove_failed, R.string.try_again) { isRemoved = null }
+    picked == null -> {
+      // Home and the alerts give the address, and other screens the name.
+      val label = { pairing: Pairing ->
+        listOf(names.of(pairing, all), pairing.address.shown()).distinct().joinToString("\n")
+      }
+      Picker(R.string.remove_computer, all, label, maxLines = 4) { pickedId = it.environmentId }
     }
-    Picker(R.string.remove_computer, all, label, maxLines = 4) { pickedId = it.environmentId }
-    return
-  }
-  BackHandler(enabled = all.size > 1) { pickedId = null }
-  ScrollingColumn {
-    val name = names.of(picked, all)
-    val address = picked.address.shown()
-    Announced(stringResource(R.string.remove_question, name))
-    if (name != address) Detail(address)
-    Button(onClick = { isRemoved = removePairing(context, picked) }) {
-      Text(stringResource(R.string.remove))
+    else -> {
+      BackHandler(enabled = all.size > 1) { pickedId = null }
+      ScrollingColumn {
+        val name = names.of(picked, all)
+        val address = picked.address.shown()
+        Announced(stringResource(R.string.remove_question, name))
+        if (name != address) Detail(address)
+        Button(onClick = { isRemoved = removePairing(context, picked) }) {
+          Text(stringResource(R.string.remove))
+        }
+        FilledTonalButton(onClick = onDone) { Text(stringResource(R.string.cancel)) }
+      }
     }
-    FilledTonalButton(onClick = onDone) { Text(stringResource(R.string.cancel)) }
   }
 }
 
@@ -68,5 +70,7 @@ internal fun removePairing(context: Context, pairing: Pairing): Boolean {
   }
   FollowService.forget(context, pairing.environmentId)
   Notices(context).clearAll(pairing)
+  Names(context).forget(pairing.environmentId)
+  SendModel.forget(context, pairing.environmentId)
   return true
 }

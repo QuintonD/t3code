@@ -46,6 +46,7 @@
   <string name="remove_question">Usunąć %1$s z tego zegarka?</string>
   <string name="remove_detail">Aby zakończyć też sesję logowania, unieważnij Wristline w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
   <string name="remove">Usuń</string>
+  <string name="remove_failed">Nie usunięto. Pamięć tego zegarka może być pełna.</string>
   <string name="send_reply">Wyślij wiadomość</string>
   <string name="send_answer">Wyślij odpowiedź</string>
   <string name="reply_unconfirmed">Mogła już dotrzeć.</string>

@@ -46,6 +46,7 @@
   <string name="remove_question">Убрать %1$s с этих часов?</string>
   <string name="remove_detail">Чтобы завершить и сеанс входа, отзовите Wristline в разделе «Общий доступ» в T3 Code.</string>
   <string name="remove">Убрать</string>
+  <string name="remove_failed">Не удалось убрать. Возможно, память этих часов заполнена.</string>
   <string name="send_reply">Отправить сообщение</string>
   <string name="send_answer">Отправить ответ</string>
   <string name="reply_unconfirmed">Возможно, уже дошло.</string>

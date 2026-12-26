@@ -46,6 +46,7 @@
   <string name="remove_question">このウォッチから %1$s を削除しますか？</string>
   <string name="remove_detail">サインインも終了するには、T3 Code の「共有とアクセス」で Wristline を取り消してください。</string>
   <string name="remove">削除</string>
+  <string name="remove_failed">削除できませんでした。このウォッチの空き容量が足りない可能性があります。</string>
   <string name="send_reply">返信を送信</string>
   <string name="send_answer">回答を送信</string>
   <string name="reply_unconfirmed">届いている可能性があります。</string>

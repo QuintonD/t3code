@@ -46,6 +46,7 @@
   <string name="remove_question">¿Quitar %1$s de este reloj?</string>
   <string name="remove_detail">Para cerrar también la sesión, revoca Wristline en «Compartir y acceso», en T3 Code.</string>
   <string name="remove">Quitar</string>
+  <string name="remove_failed">No se ha quitado. Puede que el almacenamiento de este reloj esté lleno.</string>
   <string name="send_reply">Enviar mensaje</string>
   <string name="send_answer">Enviar respuesta a la pregunta</string>
   <string name="reply_unconfirmed">Puede que haya llegado.</string>

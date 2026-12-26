@@ -11,6 +11,8 @@ internal class Names(context: Context) {
     putString(KEY + environmentId, name)
   }
 
+  fun forget(environmentId: String) = saved.edit { remove(KEY + environmentId) }
+
   /** Its address, until its name is known or if another one of [all] has the same. */
   fun of(pairing: Pairing, all: List<Pairing>): String {
     val name = nameOf(pairing)

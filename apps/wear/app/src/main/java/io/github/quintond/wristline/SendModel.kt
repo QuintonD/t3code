@@ -74,7 +74,7 @@ internal class SendModel private constructor(application: Application, val recor
   private var isWarned = false
   private val notice = UnsentNotice(application, Outgoing.of(recording))
   private val names = Names(application)
-  private val choices = application.getSharedPreferences("destination", Context.MODE_PRIVATE)
+  private val choices = choicesOf(application)
   private val main = Handler(Looper.getMainLooper())
 
   init {
@@ -106,7 +106,10 @@ internal class SendModel private constructor(application: Application, val recor
   fun nameOf(pairing: Pairing) = names.of(pairing, environments)
 
   /** From a question about the recording. */
-  fun goBack() = show(replyTo?.let(SendState::Reply) ?: SendState.Choose())
+  fun goBack() {
+    show(replyTo?.let(SendState::Reply) ?: SendState.Choose())
+    lookForPairings()
+  }
 
   /** Starts a thread with what was said as a reply. */
   fun useForThread() = whenFree {
@@ -126,11 +129,16 @@ internal class SendModel private constructor(application: Application, val recor
     if (state !is SendState.Working) state = next
   }
 
-  /** The first computer can be paired from this screen. */
-  fun lookForPairing() {
-    if (environments.isNotEmpty()) return
+  /** Computers can be paired and removed while this screen is left. */
+  fun lookForPairings() {
     environments = pairings.all()
-    if (state is SendState.Choose) chooseLast()
+    val isKnown = environments.any { it.environmentId == environment?.environmentId }
+    val isChoosing = state is SendState.Choose || state == SendState.PickEnvironment ||
+      state == SendState.PickProject
+    if (isKnown || !isChoosing) return
+    environment = null
+    show(SendState.Choose())
+    chooseLast()
   }
 
   private fun chooseLast() {
@@ -160,7 +168,10 @@ internal class SendModel private constructor(application: Application, val recor
   private fun receive(from: Pairing, answer: Offer) {
     offer = answer
     if (answer !is Offer.Ready) return
-    answer.projects.name?.let { names.save(from.environmentId, it) }
+    // It can have been removed since it was asked.
+    if (from.environmentId in pairings) {
+      answer.projects.name?.let { names.save(from.environmentId, it) }
+    }
     val last = choices.getString(LAST_PROJECT + from.environmentId, null)
     project = answer.projects.list.run { find { it.id == last } ?: firstOrNull() }
   }
@@ -258,6 +269,17 @@ internal class SendModel private constructor(application: Application, val recor
     private val BESIDES = setOf("json", ReplyTo.EXTENSION)
     private const val LAST_ENVIRONMENT = "environment"
     private const val LAST_PROJECT = "project:"
+
+    private fun choicesOf(context: Context) =
+      context.getSharedPreferences("destination", Context.MODE_PRIVATE)
+
+    /** What was last chosen on a computer that is removed. */
+    fun forget(context: Context, environmentId: String) = choicesOf(context).run {
+      edit {
+        remove(LAST_PROJECT + environmentId)
+        if (getString(LAST_ENVIRONMENT, null) == environmentId) remove(LAST_ENVIRONMENT)
+      }
+    }
 
     /** So that a screen that is opened again shows the work under way and does not start it twice. */
     private val working = HashMap<File, SendModel>()

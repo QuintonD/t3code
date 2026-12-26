@@ -46,6 +46,7 @@
   <string name="remove_question">이 워치에서 %1$s 컴퓨터를 제거할까요?</string>
   <string name="remove_detail">로그인도 해제하려면 T3 Code의 ‘공유 및 액세스’에서 Wristline을 취소하세요.</string>
   <string name="remove">제거</string>
+  <string name="remove_failed">제거하지 못했습니다. 이 워치의 저장 공간이 가득 찼을 수 있습니다.</string>
   <string name="send_reply">답글 보내기</string>
   <string name="send_answer">답변 보내기</string>
   <string name="reply_unconfirmed">이미 도착했을 수 있습니다.</string>

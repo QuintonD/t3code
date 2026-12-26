@@ -46,6 +46,7 @@
   <string name="remove_question">Ta bort %1$s från klockan?</string>
   <string name="remove_detail">Återkalla även Wristline under ”Delning och åtkomst” i T3 Code för att avsluta inloggningen.</string>
   <string name="remove">Ta bort</string>
+  <string name="remove_failed">Togs inte bort. Klockans lagring kan vara full.</string>
   <string name="send_reply">Skicka meddelande</string>
   <string name="send_answer">Skicka svar</string>
   <string name="reply_unconfirmed">Det kan ha kommit fram.</string>
