@@ -71,6 +71,12 @@ class FollowService : Service() {
     get() = prefs.getBoolean(FOLLOWED, false)
     set(value) = prefs.edit { putBoolean(FOLLOWED, value) }
 
+  /**
+   * The threads whose end is still to be told, by environment. On disk, because an agent can end
+   * after Android killed this and before it brings it back.
+   */
+  private val untold by lazy { untoldIn(this) }
+
   private val sendLock by lazy { lock("send") }
 
   /** Nothing can be read while the watch is locked, because the key of the sign-in is too. */
@@ -106,11 +112,15 @@ class FollowService : Service() {
       intent?.action == STOP -> end()
       intent?.action == SEND -> hold(startId)
       intent?.action == FORGET -> forget(intent.getStringExtra(ENVIRONMENT))
-      else -> follow(
-        intent?.getStringExtra(ENVIRONMENT),
-        intent?.getStringExtra(THREAD),
-        intent?.getLongExtra(SEQUENCE, 0) ?: 0
-      )
+      else -> {
+        // Since an earlier start that Android never brought back, all of it is old.
+        if (intent != null && !isRunning) untold.edit { clear() }
+        follow(
+          intent?.getStringExtra(ENVIRONMENT),
+          intent?.getStringExtra(THREAD),
+          intent?.getLongExtra(SEQUENCE, 0) ?: 0
+        )
+      }
     }
     hasFollowed = isRunning
     return if (isRunning || sends > 0) START_STICKY else START_NOT_STICKY
@@ -177,6 +187,7 @@ class FollowService : Service() {
     getSystemService(AlarmManager::class.java).cancel(checks)
     links.values.forEach(Link::close)
     links.clear()
+    untold.edit { clear() }
     notices.clearWaiting()
     isRunning = false
     hasFollowed = false
@@ -290,6 +301,9 @@ class FollowService : Service() {
      */
     private val started = HashMap<String, Long>()
 
+    /** What was still to be told when Android killed this, until the first look. */
+    private var cutOff = untold.getStringSet(environmentId, null).orEmpty()
+
     /** The runs whose end was told. */
     private val told = HashSet<String>()
 
@@ -347,7 +361,10 @@ class FollowService : Service() {
     @Synchronized
     private fun expect(threadId: String?, sequence: Long) {
       if (isClosed) return
-      if (threadId != null) started[threadId] = sequence
+      if (threadId != null) {
+        started[threadId] = sequence
+        keepUntold()
+      }
       if (isUp) heard?.let(::look)
       // Until it answers, nobody knows whether the thread still works.
       if (!isUp && threadId != null) isLive = true
@@ -481,6 +498,7 @@ class FollowService : Service() {
     fun close() {
       synchronized(notices) {
         isClosed = true
+        untold.edit { remove(environmentId) }
         notices.clearWaiting(environmentId)
         notices.clearAway(name)
       }
@@ -538,15 +556,26 @@ class FollowService : Service() {
         }
       }
       val expected = started.filter { (id, sequence) -> shell.knows(id, sequence) }.keys
-      for (ended in shell.ended(busy + expected)) {
+      for (ended in shell.ended(busy + expected + cutOff)) {
         started -= ended.threadId
         val isNew = told.add("${ended.threadId}/${ended.runId}")
         if (isNew || ended.threadId in busy) awake { tell(ended) }
+        // Reading the words of the next one can take long enough for another kill.
+        busy -= ended.threadId
+        cutOff -= ended.threadId
+        keepUntold()
       }
       started -= works
       // What is shown of an earlier run is no longer true.
       for (threadId in works - busy) notices.clearEnded(environmentId, threadId)
       busy = works
+      cutOff = emptySet()
+      keepUntold()
+    }
+
+    /** Without the changes in [started]: a first look after a kill is newer than all of them. */
+    private fun keepUntold() = synchronized(notices) {
+      if (!isClosed) untold.edit { putStringSet(environmentId, busy + started.keys + cutOff) }
     }
 
     private fun onClosed(threadId: String) {
@@ -590,6 +619,9 @@ class FollowService : Service() {
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
     private const val SEQUENCE = "sequence"
+
+    private fun untoldIn(context: Context) =
+      context.getSharedPreferences("untold", Context.MODE_PRIVATE)
 
     internal var isRunning by mutableStateOf(false)
       private set
@@ -653,6 +685,7 @@ class FollowService : Service() {
 
     /** Before a lost sign-in there could be told as the end of the alerts. */
     internal fun forget(context: Context, environmentId: String) {
+      untoldIn(context).edit { remove(environmentId) }
       if (!isRunning) return
       try {
         context.startService(
