@@ -27,8 +27,8 @@ internal sealed interface AskState {
     val answer: Answer? = null
   ) : AskState
 
-  /** [refusal] is why the environment did not take the last answer. */
-  class Open(val ask: Ask, val refusal: String? = null) : AskState {
+  /** [refusal] is why the environment did not take the last answer, which was [tried] in vain. */
+  class Open(val ask: Ask, val refusal: String? = null, val tried: Verdict? = null) : AskState {
     /** The answers to the first of several questions. Null is one that was skipped. */
     var given by mutableStateOf(emptyList<Given?>())
   }
@@ -136,8 +136,9 @@ internal class AskModel(
     val open = state as? AskState.Open ?: return
     val requestId = open.ask.requestId
     thread {
-      val next = read(requestId)
-      main.post { if (state === open && next is AskState.Closed) settle(next, requestId) }
+      val next = read(requestId, given = open.tried)
+      val isOver = next is AskState.Closed || next is AskState.Answered
+      main.post { if (state === open && isOver) settle(next, requestId) }
     }
   }
 
@@ -259,7 +260,7 @@ internal class AskModel(
       val ask = requests.open.find { requestId == null || it.requestId == requestId }
       val known = requestId?.let(requests::verdictOf)
       when {
-        ask != null -> AskState.Open(ask, refusal)
+        ask != null -> AskState.Open(ask, refusal, given)
         // Whoever comes from the news that their answer may have arrived wants to know what counted.
         given == null -> AskState.Closed(known?.already ?: R.string.approval_closed)
         known == null -> AskState.Closed(R.string.approval_closed, requestId)
