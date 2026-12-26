@@ -61,6 +61,9 @@ internal class ThreadModel(
   private val notice = UnsentNotice(application, unsent?.let(Outgoing::Message))
   private var looks = 0
 
+  /** The newest look at a held reply that the environment answered. */
+  private var answeredLook = 0
+
   init {
     unsent?.takeIf(File::exists)?.let { resume(it, asksToSend) }
   }
@@ -133,7 +136,10 @@ internal class ThreadModel(
       val glance = attempt({ null }) { pairings.client(environmentId).glance(threadId) }
         ?: return@thread
       main.post {
-        if (look != looks || state !== held) return@post
+        // The newest can fail, and then an older one still tells more than none.
+        val isHeld = (state as? ThreadState.Held)?.message === held.message
+        if (look < answeredLook || !isHeld) return@post
+        answeredLook = look
         state = if (glance.ask == null) {
           hearing.recall(held.message.words, held.message.recording)
           ThreadState.Open(glance)
