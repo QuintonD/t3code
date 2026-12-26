@@ -76,14 +76,14 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
     if (this.isOnScreen == isOnScreen) return
     this.isOnScreen = isOnScreen
     if (isOnScreen) {
+      // The user has seen what it says, and goes on here with the same. What fails later is news.
+      front?.takeIf { it.outgoing?.id == outgoing?.id }?.problem = null
       // An older screen that comes back does not show what failed on another one.
       if (isNew || problem != null) outgoing?.let(notices::clearUnsent)
       isNew = false
       problem = null
       front = this
     } else {
-      // The user has gone on to another screen for the same.
-      if (front !== this && front?.outgoing?.id == outgoing?.id) problem = null
       if (front === this) front = null
       tell()
     }

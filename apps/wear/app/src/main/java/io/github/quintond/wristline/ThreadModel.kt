@@ -127,11 +127,13 @@ internal class ThreadModel(
   }
 
   /** The user may have answered what the agent waited for, and then decides about the reply again. */
-  private fun recheck(held: ThreadState.Held) = thread {
-    val glance = attempt({ null }) { pairings.client(environmentId).glance(threadId) }
-      ?: return@thread
-    main.post {
-      if (state === held) {
+  private fun recheck(held: ThreadState.Held) {
+    val look = ++looks
+    thread {
+      val glance = attempt({ null }) { pairings.client(environmentId).glance(threadId) }
+        ?: return@thread
+      main.post {
+        if (look != looks || state !== held) return@post
         state = if (glance.ask == null) {
           hearing.recall(held.message.words, held.message.recording)
           ThreadState.Open(glance)
