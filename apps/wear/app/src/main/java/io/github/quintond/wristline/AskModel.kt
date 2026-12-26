@@ -45,7 +45,7 @@ internal sealed interface AskState {
    * and nobody can say that this counted.
    */
   class Closed(@StringRes val text: Int, val refusedId: String? = null) : AskState {
-    /** The user has closed the screen that said so. */
+    /** The user has closed the screen that said so, or come back to it. */
     var isRead = false
   }
 }

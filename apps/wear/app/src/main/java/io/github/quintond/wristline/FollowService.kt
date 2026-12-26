@@ -214,7 +214,8 @@ class FollowService : Service() {
     for (link in links.values) link.check(now)
     when {
       endsIdle(now) -> Unit
-      now - startedAt > LIMIT -> stop(R.string.follow_limit)
+      // One that only waits for a last look ends right after it, without a word.
+      !isIdle(now) && now - startedAt > LIMIT -> stop(R.string.follow_limit)
       else -> {
         val lost = links.values.filter(Link::isLost)
         if (lost.isEmpty()) {
@@ -228,9 +229,12 @@ class FollowService : Service() {
     }
   }
 
+  /** Whether no computer needs this. */
+  private fun isIdle(now: Long) = sends == 0 && links.values.all { it.isIdle(now) }
+
   /** Ends this once no computer needs it, and names those whose agents may still be at work. */
   private fun endsIdle(now: Long): Boolean {
-    if (sends > 0 || !links.values.all { it.isIdle(now) }) return false
+    if (!isIdle(now) || links.values.any(Link::isLooking)) return false
     for (link in links.values.filter(Link::isMissed)) notices.showStopped(link.missed)
     stopSelf()
     return true
@@ -344,9 +348,9 @@ class FollowService : Service() {
     private val isNeeded get() = isLive || !hasAnswered
 
     /** Nobody would take back the news of a failed answer after the end. */
-    private val isLooking get() = isCompleting || settling.get() > 0
+    val isLooking get() = isCompleting || settling.get() > 0
 
-    fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE && !isLooking
+    fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE
 
     /** An agent there may need the user or end without anyone here hearing of it. */
     val isMissed get() = isAway && isNeeded
