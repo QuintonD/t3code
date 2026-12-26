@@ -310,6 +310,9 @@ internal class EnvironmentClient(
      */
     private val patient = http.newBuilder()
       .protocols(listOf(Protocol.HTTP_1_1))
+      // Keeps none for the next upload: the other end can have closed it by then, unnoticed, and
+      // OkHttp does not repeat an upload.
+      .connectionPool(ConnectionPool(0, 1, TimeUnit.MINUTES))
       .writeTimeout(0, TimeUnit.MINUTES)
       .readTimeout(0, TimeUnit.MINUTES)
       .build()
