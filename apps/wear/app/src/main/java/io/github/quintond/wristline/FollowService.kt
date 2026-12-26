@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -331,6 +332,9 @@ class FollowService : Service() {
 
     @Volatile private var pause = CHECK
 
+    /** How many failed answers it is asked about right now. */
+    private val settling = AtomicInteger()
+
     /** It has not answered for so long that it alone is no reason to go on. */
     @Volatile private var isAway = false
 
@@ -339,7 +343,10 @@ class FollowService : Service() {
     /** A connection that has been silent since the user asked may be dead, and hide a new thread. */
     private val isNeeded get() = isLive || !hasAnswered
 
-    fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE
+    /** Nobody would take back the news of a failed answer after the end. */
+    private val isLooking get() = isCompleting || settling.get() > 0
+
+    fun isIdle(now: Long) = (!isNeeded || isAway) && now - liveAt > IDLE && !isLooking
 
     /** An agent there may need the user or end without anyone here hearing of it. */
     val isMissed get() = isAway && isNeeded
@@ -469,13 +476,14 @@ class FollowService : Service() {
 
     /** Adds to the alerts what could not be read before. */
     private fun complete() {
-      if (isCompleting || elapsedRealtime() < readAt) return
+      if (isCompleting) return
       isCompleting = true
+      val isDue = elapsedRealtime() >= readAt
       thread {
         val late = synchronized(this) {
           // An answer can fail after the last word about its request.
           if (!isClosed) heard?.let(::settleUnsent)
-          unread.values.toList()
+          if (isDue) unread.values.toList() else emptyList()
         }
         for (waiting in late) awake { read(waiting)?.let { fill(waiting, it.ask) } }
         main.post { onCompleted(wasNeeded = late.isNotEmpty()) }
@@ -492,6 +500,12 @@ class FollowService : Service() {
         readAt = elapsedRealtime() + pause
         pause = minOf(pause * 2, UNREACHABLE)
       }
+      onLooked()
+    }
+
+    /** The last check may have waited for this. */
+    private fun onLooked() {
+      if (links[environmentId] === this) endsIdle(elapsedRealtime())
     }
 
     @Synchronized
@@ -606,7 +620,12 @@ class FollowService : Service() {
       for (answer in failed) {
         val next = waiting[answer.subject.threadId].orEmpty()
         if (next == answer.requestId || checked.put(answer.key, next) == next) continue
-        thread { awake { settle(answer) } }
+        settling.incrementAndGet()
+        thread {
+          awake { settle(answer) }
+          settling.decrementAndGet()
+          main.post(::onLooked)
+        }
       }
     }
 

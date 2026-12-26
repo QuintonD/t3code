@@ -122,10 +122,13 @@ internal class AskModel(
     recordings.filter { ReplyTo.of(it)?.sent == null }.forEach(::discard)
 
   fun onScreen(isOnScreen: Boolean) {
+    val isBack = isOnScreen && !this.isOnScreen
     this.isOnScreen = isOnScreen
     notice.onScreen(isOnScreen)
     tellTooLate()
     if (isOnScreen) recheck()
+    // Whoever comes back to it reads it now. Told again, it would buzz each time the wrist drops.
+    if (isBack) (state as? AskState.Closed)?.isRead = true
   }
 
   /**
