@@ -35,9 +35,12 @@ internal class Pairings(private val file: File) {
     write(all().filter { it.environmentId != environmentId })
   }
 
-  /** A client that is still at work must not bring back what the user has removed. */
-  private fun renew(pairing: Pairing) = synchronized(Pairings) {
-    if (pairing.environmentId in this) save(pairing)
+  /**
+   * A client that is still at work must not bring back what the user has removed or paired again.
+   * Of two that renew the same sign-in the first is kept, because both tokens stay good for it.
+   */
+  private fun renew(old: Pairing, new: Pairing) = synchronized(Pairings) {
+    if (old in all()) save(new)
   }
 
   private fun write(all: List<Pairing>) {
@@ -52,7 +55,11 @@ internal class Pairings(private val file: File) {
   fun client(environmentId: String): EnvironmentClient {
     val pairing = all().find { it.environmentId == environmentId }
       ?: throw RefusedException(Reason.SIGN_IN, "This watch is not paired with that environment.")
-    return EnvironmentClient(pairing, ProofKey.ofThisWatch(), ::renew)
+    var latest = pairing
+    return EnvironmentClient(pairing, ProofKey.ofThisWatch()) {
+      renew(latest, it)
+      latest = it
+    }
   }
 
   private companion object
