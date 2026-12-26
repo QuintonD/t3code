@@ -42,6 +42,7 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   private val underWay = UnderWay(context)
   private var problem: String? = null
   private var isOnScreen = false
+  private var isNew = true
   private var mark: String? = null
 
   /** Another screen may have sent or deleted it since. */
@@ -75,9 +76,15 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
     if (this.isOnScreen == isOnScreen) return
     this.isOnScreen = isOnScreen
     if (isOnScreen) {
+      // An older screen that comes back does not show what failed on another one.
+      if (isNew || problem != null) outgoing?.let(notices::clearUnsent)
+      isNew = false
       problem = null
-      outgoing?.let(notices::clearUnsent)
+      front = this
     } else {
+      // The user has gone on to another screen for the same.
+      if (front !== this && front?.outgoing?.id == outgoing?.id) problem = null
+      if (front === this) front = null
       tell()
     }
   }
@@ -106,5 +113,8 @@ internal class UnsentNotice(context: Context, private var outgoing: Outgoing?) {
   private companion object {
     /** Another screen can still wait for its own try, or be left only later. */
     val settled = HashSet<String>()
+
+    /** The screen that came up last. Android stops the one below only after that. */
+    var front: UnsentNotice? = null
   }
 }
