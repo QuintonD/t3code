@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">Koden kan inte starta arbete. Skapa en annan under ”Delning och åtkomst” i T3 Code.</string>
   <string name="remove_computer">Ta bort en dator</string>
   <string name="remove_question">Ta bort %1$s från klockan?</string>
-  <string name="remove_detail">Återkalla även Wristline under ”Delning och åtkomst” i T3 Code för att avsluta inloggningen.</string>
+  <string name="remove_detail">Borttagen. Återkalla även Wristline under ”Delning och åtkomst” i T3 Code för att avsluta inloggningen.</string>
   <string name="remove">Ta bort</string>
   <string name="remove_failed">Togs inte bort. Klockans lagring kan vara full.</string>
   <string name="send_reply">Skicka meddelande</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">Datorn bekräftade inte. Tråden kan ha startat.</string>
   <string name="send_answered">Datorn rapporterar ett problem: %1$s</string>
   <string name="send_signed_out">Datorn känner inte längre igen klockan. Parkoppla den igen.</string>
+  <string name="send_not_paired">Klockan är inte längre parkopplad med datorn. Parkoppla den igen.</string>
   <string name="send_refused">Datorn nekade. Parkoppla den igen eller uppdatera T3 Code där.</string>
   <string name="send_no_speech">Datorn kan inte göra om tal till text än. Installera en talmodell där i T3 Code.</string>
   <string name="send_no_model">Ingen agent på datorn är redo att arbeta. Kontrollera dess leverantörer i T3 Code.</string>

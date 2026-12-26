@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">Ese código no permite iniciar trabajo. Crea otro en «Compartir y acceso», en T3 Code.</string>
   <string name="remove_computer">Quitar un ordenador</string>
   <string name="remove_question">¿Quitar %1$s de este reloj?</string>
-  <string name="remove_detail">Para cerrar también la sesión, revoca Wristline en «Compartir y acceso», en T3 Code.</string>
+  <string name="remove_detail">Quitado. Para cerrar también la sesión, revoca Wristline en «Compartir y acceso», en T3 Code.</string>
   <string name="remove">Quitar</string>
   <string name="remove_failed">No se ha quitado. Puede que el almacenamiento de este reloj esté lleno.</string>
   <string name="send_reply">Enviar mensaje</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">El ordenador no lo confirmó. Puede que el hilo se haya iniciado.</string>
   <string name="send_answered">El ordenador informa de un problema: %1$s</string>
   <string name="send_signed_out">Ese ordenador ya no reconoce este reloj. Vuelve a emparejarlo.</string>
+  <string name="send_not_paired">Este reloj ya no está emparejado con ese ordenador. Vuelve a emparejarlo.</string>
   <string name="send_refused">El ordenador no lo aceptó. Vuelve a emparejarlo o actualiza T3 Code allí.</string>
   <string name="send_no_speech">Ese ordenador aún no puede convertir la voz en texto. Instala allí un modelo de voz en T3 Code.</string>
   <string name="send_no_model">En ese ordenador no hay ningún agente listo para trabajar. Revisa sus proveedores en T3 Code.</string>

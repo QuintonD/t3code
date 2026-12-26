@@ -54,7 +54,7 @@ internal class Pairings(private val file: File) {
   /** Reads the pairing again, because an earlier client may have renewed its sign-in. */
   fun client(environmentId: String): EnvironmentClient {
     val pairing = all().find { it.environmentId == environmentId }
-      ?: throw RefusedException(Reason.SIGN_IN, "This watch is not paired with that environment.")
+      ?: throw RefusedException(Reason.NOT_PAIRED, "This watch is not paired with it.")
     var latest = pairing
     return EnvironmentClient(pairing, ProofKey.ofThisWatch()) {
       renew(latest, it)

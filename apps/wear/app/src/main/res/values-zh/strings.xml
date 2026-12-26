@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">该配对码无法启动工作。请在 T3 Code 的“共享与访问”中另行创建。</string>
   <string name="remove_computer">移除电脑</string>
   <string name="remove_question">从这块手表移除 %1$s？</string>
-  <string name="remove_detail">如需同时结束登录，请在 T3 Code 的“共享与访问”中撤销 Wristline 的授权。</string>
+  <string name="remove_detail">已移除。如需同时结束登录，请在 T3 Code 的“共享与访问”中撤销 Wristline 的授权。</string>
   <string name="remove">移除</string>
   <string name="remove_failed">未能移除。这块手表的存储空间可能已满。</string>
   <string name="send_reply">发送回复</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">电脑没有确认。会话可能已经启动。</string>
   <string name="send_answered">电脑报告了一个问题：%1$s</string>
   <string name="send_signed_out">那台电脑不再识别这块手表。请重新配对。</string>
+  <string name="send_not_paired">这块手表已不再与那台电脑配对。请重新配对。</string>
   <string name="send_refused">电脑未接受此操作。请重新配对，或更新那里的 T3 Code。</string>
   <string name="send_no_speech">那台电脑还不能将语音转为文字。请在那里的 T3 Code 中安装语音模型。</string>
   <string name="send_no_model">那台电脑上没有可以工作的智能体。请在 T3 Code 中检查其提供方。</string>

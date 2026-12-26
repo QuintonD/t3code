@@ -46,7 +46,7 @@ internal class UnderWay(private val context: Context) {
   private fun cutOff() = buildMap {
     for ((mark, saved) in kept.all - begun.keys) {
       try {
-        put(mark, outgoingOf(JSONObject(saved as String)))
+        put(mark, outgoingOf(JSONObject("$saved")))
       } catch (_: JSONException) {
         // Left there, one of another version of this app would end every start of it.
         kept.edit { remove(mark) }

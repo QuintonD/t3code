@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">Mit diesem Code lässt sich keine Arbeit starten. Erstelle einen anderen unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
   <string name="remove_computer">Computer entfernen</string>
   <string name="remove_question">%1$s von dieser Uhr entfernen?</string>
-  <string name="remove_detail">Um auch die Anmeldung zu beenden, widerrufe Wristline unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
+  <string name="remove_detail">Entfernt. Um auch die Anmeldung zu beenden, widerrufe Wristline unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
   <string name="remove">Entfernen</string>
   <string name="remove_failed">Nicht entfernt. Der Speicher dieser Uhr ist vielleicht voll.</string>
   <string name="send_reply">Nachricht senden</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">Der Computer hat das nicht bestätigt. Der Thread wurde vielleicht gestartet.</string>
   <string name="send_answered">Der Computer meldet ein Problem: %1$s</string>
   <string name="send_signed_out">Dieser Computer kennt diese Uhr nicht mehr. Kopple ihn erneut.</string>
+  <string name="send_not_paired">Diese Uhr ist nicht mehr mit diesem Computer gekoppelt. Kopple ihn erneut.</string>
   <string name="send_refused">Der Computer hat das nicht angenommen. Kopple ihn erneut oder aktualisiere T3 Code dort.</string>
   <string name="send_no_speech">Dieser Computer kann Sprache noch nicht in Text umwandeln. Installiere dort in T3 Code ein Sprachmodell.</string>
   <string name="send_no_model">Auf diesem Computer ist kein Agent bereit. Prüfe seine Anbieter in T3 Code.</string>

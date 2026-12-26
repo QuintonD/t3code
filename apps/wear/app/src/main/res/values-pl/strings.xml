@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">Ten kod nie pozwala rozpocząć pracy. Utwórz inny w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
   <string name="remove_computer">Usuń komputer</string>
   <string name="remove_question">Usunąć %1$s z tego zegarka?</string>
-  <string name="remove_detail">Aby zakończyć też sesję logowania, unieważnij Wristline w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
+  <string name="remove_detail">Usunięto. Aby zakończyć też sesję logowania, unieważnij Wristline w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
   <string name="remove">Usuń</string>
   <string name="remove_failed">Nie usunięto. Pamięć tego zegarka może być pełna.</string>
   <string name="send_reply">Wyślij wiadomość</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">Komputer nie potwierdził wątku. Mógł się już rozpocząć.</string>
   <string name="send_answered">Komputer zgłasza problem: %1$s</string>
   <string name="send_signed_out">Ten komputer nie rozpoznaje już tego zegarka. Sparuj go ponownie.</string>
+  <string name="send_not_paired">Ten zegarek nie jest już sparowany z tym komputerem. Sparuj go ponownie.</string>
   <string name="send_refused">Komputer odmówił. Sparuj go ponownie lub zaktualizuj na nim T3 Code.</string>
   <string name="send_no_speech">Ten komputer nie potrafi jeszcze zamieniać mowy na tekst. Zainstaluj na nim model mowy w T3 Code.</string>
   <string name="send_no_model">Na tym komputerze żaden agent nie jest gotowy do pracy. Sprawdź dostawców w T3 Code.</string>

@@ -29,6 +29,9 @@ internal const val ENVIRONMENT = "environment"
 internal const val THREAD = "thread"
 internal const val REQUEST = "request"
 
+/** A token that has to be renewed first. */
+internal const val EXPIRED = "expired"
+
 /** T3 Code on a computer, with one project and a thread that waits for an approval of [prompt]. */
 internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
   private val server = MockWebServer()
@@ -75,7 +78,13 @@ internal class FakeEnvironment(@Volatile var prompt: String) : Dispatcher() {
   override fun dispatch(request: RecordedRequest): MockResponse =
     when (request.requestUrl!!.encodedPath) {
       "/.well-known/t3/environment" -> json(DESCRIPTION)
-      "/api/projects" -> json("""{"projects": [$PROJECT]}""")
+      "/oauth/token" -> json("""{"access_token": "renewed"}""")
+      "/api/projects" ->
+        if (request.getHeader("Authorization") == "DPoP $EXPIRED") {
+          MockResponse().setResponseCode(401)
+        } else {
+          json("""{"projects": [$PROJECT]}""")
+        }
       "/api/voice/status" -> json("""{"supported": true, "state": "ready"}""")
       "/api/voice/transcribe" -> json("""{"text": "Fix the login page"}""")
       "/api/orchestration/threads/$THREAD/bounded" ->

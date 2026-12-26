@@ -45,7 +45,7 @@
   <string name="pair_not_allowed">That code cannot start work. Make another under Sharing &amp; access in T3 Code.</string>
   <string name="remove_computer">Remove a computer</string>
   <string name="remove_question">Remove %1$s from this watch?</string>
-  <string name="remove_detail">To end its sign-in too, revoke Wristline under Sharing &amp; access in T3 Code.</string>
+  <string name="remove_detail">Removed. To end its sign-in too, revoke Wristline under Sharing &amp; access in T3 Code.</string>
   <string name="remove">Remove</string>
   <string name="remove_failed">Not removed. The storage of this watch may be full.</string>
   <string name="send_reply">Send reply</string>
@@ -78,6 +78,7 @@
   <string name="send_unconfirmed">The computer did not confirm the thread. It may have started.</string>
   <string name="send_answered">The computer reports a problem: %1$s</string>
   <string name="send_signed_out">That computer no longer knows this watch. Pair it again.</string>
+  <string name="send_not_paired">This watch is no longer paired with that computer. Pair it again.</string>
   <string name="send_refused">The computer refused this. Pair it again, or update T3 Code there.</string>
   <string name="send_no_speech">That computer cannot turn speech into text yet. Install a speech model there in T3 Code.</string>
   <string name="send_no_model">No agent on that computer is ready to work. Check its providers in T3 Code.</string>

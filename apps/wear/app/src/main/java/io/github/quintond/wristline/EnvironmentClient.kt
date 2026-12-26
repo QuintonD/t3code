@@ -65,9 +65,9 @@ internal class RefusedException(val reason: Reason, message: String) : Exception
    * [CLOCK]: the watch is over five minutes off, which pairing again does not solve. [SPEECH]: the
    * environment cannot turn speech into text until someone installs a model there, if it ever can.
    * [HOUR]: the pairing code gave a sign-in that ends after an hour. [MODEL]: no agent there is
-   * ready to work.
+   * ready to work. [NOT_PAIRED]: this watch has no pairing with it, or none any more.
    */
-  enum class Reason { SIGN_IN, CLOCK, VERSION, REQUEST, SPEECH, HOUR, MODEL }
+  enum class Reason { SIGN_IN, NOT_PAIRED, CLOCK, VERSION, REQUEST, SPEECH, HOUR, MODEL }
 }
 
 /** The environment took the request and answered with an error, whose text is for people. */

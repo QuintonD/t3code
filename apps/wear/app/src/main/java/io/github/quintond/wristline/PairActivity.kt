@@ -168,7 +168,7 @@ internal class PairModel(application: Application, private val saved: SavedState
       } catch (error: RefusedException) {
         PairState.Form(
           when (error.reason) {
-            Reason.SIGN_IN -> R.string.pair_code_refused
+            Reason.SIGN_IN, Reason.NOT_PAIRED -> R.string.pair_code_refused
             Reason.CLOCK -> R.string.pair_clock
             Reason.VERSION, Reason.SPEECH, Reason.MODEL -> R.string.pair_version
             Reason.REQUEST -> R.string.pair_not_allowed

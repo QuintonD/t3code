@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">С этим кодом нельзя запускать работу. Создайте другой в разделе «Общий доступ» в T3 Code.</string>
   <string name="remove_computer">Убрать компьютер</string>
   <string name="remove_question">Убрать %1$s с этих часов?</string>
-  <string name="remove_detail">Чтобы завершить и сеанс входа, отзовите Wristline в разделе «Общий доступ» в T3 Code.</string>
+  <string name="remove_detail">Убрано. Чтобы завершить и сеанс входа, отзовите Wristline в разделе «Общий доступ» в T3 Code.</string>
   <string name="remove">Убрать</string>
   <string name="remove_failed">Не удалось убрать. Возможно, память этих часов заполнена.</string>
   <string name="send_reply">Отправить сообщение</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">Компьютер не прислал подтверждения. Возможно, тред уже запущен.</string>
   <string name="send_answered">Компьютер сообщает о проблеме: %1$s</string>
   <string name="send_signed_out">Компьютер больше не узнаёт эти часы. Выполните сопряжение заново.</string>
+  <string name="send_not_paired">Часы больше не сопряжены с этим компьютером. Выполните сопряжение заново.</string>
   <string name="send_refused">Компьютер отказал. Выполните сопряжение заново или обновите на нём T3 Code.</string>
   <string name="send_no_speech">Этот компьютер пока не умеет переводить речь в текст. Установите на нём модель речи в T3 Code.</string>
   <string name="send_no_model">На этом компьютере ни один агент не готов к работе. Проверьте провайдеров в T3 Code.</string>

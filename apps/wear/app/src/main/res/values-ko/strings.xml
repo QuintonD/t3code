@@ -44,7 +44,7 @@
   <string name="pair_not_allowed">이 코드로는 작업을 시작할 수 없습니다. T3 Code의 ‘공유 및 액세스’에서 다른 코드를 만드세요.</string>
   <string name="remove_computer">컴퓨터 제거</string>
   <string name="remove_question">이 워치에서 %1$s 컴퓨터를 제거할까요?</string>
-  <string name="remove_detail">로그인도 해제하려면 T3 Code의 ‘공유 및 액세스’에서 Wristline을 취소하세요.</string>
+  <string name="remove_detail">제거했습니다. 로그인도 해제하려면 T3 Code의 ‘공유 및 액세스’에서 Wristline을 취소하세요.</string>
   <string name="remove">제거</string>
   <string name="remove_failed">제거하지 못했습니다. 이 워치의 저장 공간이 가득 찼을 수 있습니다.</string>
   <string name="send_reply">답글 보내기</string>
@@ -77,6 +77,7 @@
   <string name="send_unconfirmed">컴퓨터가 확인해 주지 않았습니다. 스레드가 이미 시작되었을 수 있습니다.</string>
   <string name="send_answered">컴퓨터에서 문제를 알려 왔습니다: %1$s</string>
   <string name="send_signed_out">그 컴퓨터가 이 워치를 더 이상 인식하지 못합니다. 다시 페어링하세요.</string>
+  <string name="send_not_paired">이 워치는 그 컴퓨터와 더 이상 페어링되어 있지 않습니다. 다시 페어링하세요.</string>
   <string name="send_refused">컴퓨터가 받아들이지 않았습니다. 다시 페어링하거나 그곳의 T3 Code를 업데이트하세요.</string>
   <string name="send_no_speech">그 컴퓨터는 아직 음성을 텍스트로 변환할 수 없습니다. 그곳의 T3 Code에서 음성 모델을 설치하세요.</string>
   <string name="send_no_model">그 컴퓨터에 작업할 준비가 된 에이전트가 없습니다. T3 Code에서 제공자를 확인하세요.</string>

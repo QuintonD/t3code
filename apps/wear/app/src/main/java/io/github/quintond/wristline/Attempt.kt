@@ -18,6 +18,7 @@ internal fun <T> attempt(failed: (reason: Int?) -> T, action: () -> T): T = try 
   failed(
     when (error.reason) {
       Reason.SIGN_IN, Reason.HOUR -> R.string.send_signed_out
+      Reason.NOT_PAIRED -> R.string.send_not_paired
       Reason.CLOCK -> R.string.pair_clock
       Reason.VERSION -> R.string.pair_version
       Reason.REQUEST -> R.string.send_refused
