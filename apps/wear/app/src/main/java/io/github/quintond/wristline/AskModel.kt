@@ -262,8 +262,9 @@ internal class AskModel(
       val known = requestId?.let { requests?.verdictOf(it) }
       when {
         ask != null -> AskState.Open(ask, refusal)
-        given == null || known == null ->
-          AskState.Closed(R.string.approval_closed, requestId.takeIf { given != null })
+        // Whoever comes from the news that their answer may have arrived wants to know what counted.
+        given == null -> AskState.Closed(known?.done ?: R.string.approval_closed)
+        known == null -> AskState.Closed(R.string.approval_closed, requestId)
         else -> outcome(requestId, known, given)
       }
     }

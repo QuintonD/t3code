@@ -164,6 +164,10 @@ internal class Notices(private val context: Context) {
     outgoing.recording?.let { manager.cancel(it.name, UNSENT) }
   }
 
+  /** The request is answered or closed, so an answer that failed does not matter any more. */
+  fun clearUnsent(environmentId: String, threadId: String, requestId: String) =
+    manager.cancel("${tag(environmentId, threadId)}/$requestId", UNSENT)
+
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
 

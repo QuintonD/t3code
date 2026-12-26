@@ -521,11 +521,7 @@ class FollowService : Service() {
       val wasLive = isLive
       isLive = shell.isActive() || waiting.isNotEmpty()
       if (wasLive || isLive) liveAt = elapsedRealtime()
-      for (gone in shown.keys - waiting.map(Waiting::threadId).toSet()) {
-        shown.remove(gone)
-        unread.remove(gone)
-        notices.clear(environmentId, gone)
-      }
+      (shown.keys - waiting.map(Waiting::threadId).toSet()).forEach(::onClosed)
       for (next in waiting.filter { shown[it.threadId] != it.requestId }) {
         if (isClosed) return
         shown[next.threadId] = next.requestId
@@ -551,6 +547,12 @@ class FollowService : Service() {
       // What is shown of an earlier run is no longer true.
       for (threadId in works - busy) notices.clearEnded(environmentId, threadId)
       busy = works
+    }
+
+    private fun onClosed(threadId: String) {
+      shown.remove(threadId)?.let { notices.clearUnsent(environmentId, threadId, requestId = it) }
+      unread.remove(threadId)
+      notices.clear(environmentId, threadId)
     }
 
     private fun tell(ended: Ended) {
