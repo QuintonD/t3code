@@ -584,24 +584,26 @@ class FollowService : Service() {
       notices.clear(environmentId, threadId)
     }
 
-    /**
-     * An answer that failed does not matter any more, unless someone decided the opposite. While
-     * that cannot be read, its notification stays, and leads to a screen that says what counted.
-     */
+    /** An answer that failed does not matter any more, unless someone decided the opposite. */
     private fun forgetUnsent(threadId: String, requestId: String) {
-      fun decision() = notices.unsentDecision(environmentId, threadId, requestId)
-      if (decision() == null) return notices.clearUnsent(environmentId, threadId, requestId)
-      thread {
-        val requests = awake { ask { it.requests(threadId) } } ?: return@thread
-        val counted = requests.verdictOf(requestId)
-        synchronized(notices) {
-          // The user may have opened it meanwhile, where they were told.
-          val given = decision()
-          if (given == null || isClosed) return@thread
-          notices.clearUnsent(given)
-          counted?.takeIf { it.approves == given.approves?.not() }
-            ?.let { notices.showTooLate(given.subject, requestId, it.instead) }
-        }
+      if (notices.unsentDecision(environmentId, threadId, requestId) == null) {
+        notices.clearUnsent(environmentId, threadId, requestId)
+      } else {
+        thread { awake { tellOpposite(threadId, requestId) } }
+      }
+    }
+
+    private fun tellOpposite(threadId: String, requestId: String) {
+      // Without an answer the notification stays, and leads to a screen that says what counted.
+      val requests = ask { it.requestsLeft(threadId) } ?: return
+      val counted = requests.verdictOf(requestId)
+      synchronized(notices) {
+        // The user may have opened it meanwhile, where they were told.
+        val given = notices.unsentDecision(environmentId, threadId, requestId)
+        if (given == null || isClosed) return
+        notices.clearUnsent(given)
+        counted?.takeIf { it.approves == given.approves?.not() }
+          ?.let { notices.showTooLate(given.subject, requestId, it.instead) }
       }
     }
 

@@ -255,14 +255,9 @@ internal class AskModel(
     attempt({
       AskState.Failed(it ?: R.string.send_unreachable, requestId, given, refusal, answer)
     }) {
-      val requests = try {
-        pairings.client(environmentId).requests(threadId)
-      } catch (_: ThreadGoneException) {
-        null
-      }
-      val open = requests?.open.orEmpty()
-      val ask = open.find { requestId == null || it.requestId == requestId }
-      val known = requestId?.let { requests?.verdictOf(it) }
+      val requests = pairings.client(environmentId).requestsLeft(threadId)
+      val ask = requests.open.find { requestId == null || it.requestId == requestId }
+      val known = requestId?.let(requests::verdictOf)
       when {
         ask != null -> AskState.Open(ask, refusal)
         // Whoever comes from the news that their answer may have arrived wants to know what counted.

@@ -119,7 +119,7 @@ internal class Requests(threadId: String, private val thread: JSONObject) {
   /** Nothing if [requestId] was closed without an answer, or is not known any more. */
   fun verdictOf(requestId: String): Verdict? {
     val request = thread.getJSONArray("runtimeRequests").objects()
-      .find { it.getString("id") == requestId } ?: return null
+      .find { it.text("id") == requestId } ?: return null
     // A question that somebody dismissed holds a decision too: "cancel".
     val isDismissed = request.text("kind") == QUESTION && request.isNull("answers")
     return if (isDismissed) null else Verdict.of(request)
@@ -129,6 +129,13 @@ internal class Requests(threadId: String, private val thread: JSONObject) {
 /** Blocks its thread. */
 internal fun EnvironmentClient.requests(threadId: String) = readable {
   Requests(threadId, thread(threadId))
+}
+
+/** As [requests], but a thread that is gone has none. Blocks its thread. */
+internal fun EnvironmentClient.requestsLeft(threadId: String) = try {
+  requests(threadId)
+} catch (_: ThreadGoneException) {
+  Requests(threadId, JSONObject("""{"runtimeRequests": [], "turnItems": []}"""))
 }
 
 /** Blocks its thread. */
