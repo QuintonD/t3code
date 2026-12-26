@@ -304,6 +304,9 @@ class FollowService : Service() {
     /** What was still to be told when Android killed this, until the first look. */
     private var cutOff = untold.getStringSet(environmentId, null).orEmpty()
 
+    /** The failed answers whose thread was read, with what it waited for then. */
+    private val checked = HashMap<String, String>()
+
     /** The runs whose end was told. */
     private val told = HashSet<String>()
 
@@ -408,6 +411,8 @@ class FollowService : Service() {
 
     @Synchronized
     private fun begin(shell: Shell) {
+      // What could not be read then may be readable now.
+      checked.clear()
       if (heard == null) {
         val waiting = shell.waiting().associateBy(Waiting::threadId)
         stale = waiting.values.filter(::isOld).map(Waiting::requestId).toSet()
@@ -467,7 +472,11 @@ class FollowService : Service() {
       if (isCompleting || elapsedRealtime() < readAt) return
       isCompleting = true
       thread {
-        val late = synchronized(this) { unread.values.toList() }
+        val late = synchronized(this) {
+          // An answer can fail after the last word about its request.
+          if (!isClosed) heard?.let(::settleUnsent)
+          unread.values.toList()
+        }
         for (waiting in late) awake { read(waiting)?.let { fill(waiting, it.ask) } }
         main.post { onCompleted(wasNeeded = late.isNotEmpty()) }
       }
@@ -540,6 +549,7 @@ class FollowService : Service() {
       isLive = shell.isActive() || waiting.isNotEmpty()
       if (wasLive || isLive) liveAt = elapsedRealtime()
       (shown.keys - waiting.map(Waiting::threadId).toSet()).forEach(::onClosed)
+      settleUnsent(shell)
       for (next in waiting.filter { shown[it.threadId] != it.requestId }) {
         if (isClosed) return
         shown[next.threadId] = next.requestId
@@ -579,31 +589,40 @@ class FollowService : Service() {
     }
 
     private fun onClosed(threadId: String) {
-      shown.remove(threadId)?.let { forgetUnsent(threadId, requestId = it) }
+      shown.remove(threadId)
       unread.remove(threadId)
       notices.clear(environmentId, threadId)
     }
 
-    /** An answer that failed does not matter any more, unless someone decided the opposite. */
-    private fun forgetUnsent(threadId: String, requestId: String) {
-      if (notices.unsentDecision(environmentId, threadId, requestId) == null) {
-        notices.clearUnsent(environmentId, threadId, requestId)
-      } else {
-        thread { awake { tellOpposite(threadId, requestId) } }
+    /**
+     * An answer that failed does not matter any more once its request is closed. The list names
+     * only one request of each thread, so the thread is read each time that one changes.
+     */
+    private fun settleUnsent(shell: Shell) {
+      val failed = notices.unsentAnswers(environmentId)
+      checked.keys.retainAll(failed.map(Outgoing.Reply::key).toSet())
+      if (failed.isEmpty()) return
+      val waiting = shell.waiting().associate { it.threadId to it.requestId }
+      for (answer in failed) {
+        val next = waiting[answer.subject.threadId].orEmpty()
+        if (next == answer.requestId || checked.put(answer.key, next) == next) continue
+        thread { awake { settle(answer) } }
       }
     }
 
-    private fun tellOpposite(threadId: String, requestId: String) {
+    /** Silently, unless someone decided the opposite. */
+    private fun settle(failed: Outgoing.Reply) {
       // Without an answer the notification stays, and leads to a screen that says what counted.
-      val requests = ask { it.requestsLeft(threadId) } ?: return
-      val counted = requests.verdictOf(requestId)
+      val requests = ask { it.requestsLeft(failed.subject.threadId) }
+        ?.takeIf { left -> left.open.none { it.requestId == failed.requestId } } ?: return
+      val counted = requests.verdictOf(failed.requestId)
       synchronized(notices) {
         // The user may have opened it meanwhile, where they were told.
-        val given = notices.unsentDecision(environmentId, threadId, requestId)
+        val given = notices.unsentAnswers(environmentId).find { it.key == failed.key }
         if (given == null || isClosed) return
         notices.clearUnsent(given)
-        counted?.takeIf { it.approves == given.approves?.not() }
-          ?.let { notices.showTooLate(given.subject, requestId, it.instead) }
+        counted?.takeIf { it.approves != null && it.approves == given.approves?.not() }
+          ?.let { notices.showTooLate(given.subject, given.requestId, it.instead) }
       }
     }
 

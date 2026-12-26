@@ -19,6 +19,7 @@ private const val GLANCE_LENGTH = 80
 private const val GLANCE_LINES = 3
 private const val QUESTION_LENGTH = 500
 private const val SUMMARY_LENGTH = 140
+private const val THREAD = "thread"
 private const val REQUEST = "request"
 private const val BARE = "bare"
 private const val PROJECT = "project"
@@ -157,32 +158,32 @@ internal class Notices(private val context: Context) {
       .say(text)
       .addAction(0, context.getString(R.string.open), activity(open))
       .setAutoCancel(true)
-    (outgoing as? Outgoing.Reply)?.approves?.let { approves ->
-      notice.extras.putString(PROJECT, subject?.project)
-      notice.extras.putBoolean(APPROVES, approves)
+    if (outgoing is Outgoing.Reply) {
+      notice.extras.putString(THREAD, outgoing.subject.threadId)
+      notice.extras.putString(REQUEST, outgoing.requestId)
+      notice.extras.putString(PROJECT, outgoing.subject.project)
+      outgoing.approves?.let { notice.extras.putBoolean(APPROVES, it) }
     }
     manager.notify(tag(outgoing), UNSENT, notice.build())
   }
 
-  /** The decision on the request [requestId] that did not arrive, while the user is still told so. */
-  fun unsentDecision(environmentId: String, threadId: String, requestId: String): Outgoing.Reply? {
-    val tag = "${tag(environmentId, threadId)}/$requestId"
-    val extras = active(UNSENT).find { it.tag == tag }?.notification?.extras
-    if (extras?.containsKey(APPROVES) != true) return null
-    val title = "${extras.getCharSequence(Notification.EXTRA_TITLE)}"
-    val subject = NamedThread(environmentId, threadId, title, extras.getString(PROJECT))
-    return Outgoing.Reply(subject, requestId, approves = extras.getBoolean(APPROVES))
-  }
+  /** The answers to requests of [environmentId] that the user is told did not arrive. */
+  fun unsentAnswers(environmentId: String): List<Outgoing.Reply> = active(UNSENT)
+    .filter { it.tag.startsWith(tag(environmentId, "")) }
+    .mapNotNull { notice ->
+      val extras = notice.notification.extras
+      val threadId = extras.getString(THREAD) ?: return@mapNotNull null
+      val title = "${extras.getCharSequence(Notification.EXTRA_TITLE)}"
+      val subject = NamedThread(environmentId, threadId, title, extras.getString(PROJECT))
+      val approves = if (APPROVES in extras.keySet()) extras.getBoolean(APPROVES) else null
+      Outgoing.Reply(subject, extras.getString(REQUEST)!!, approves = approves)
+    }
 
   fun clearUnsent(outgoing: Outgoing) {
     manager.cancel(tag(outgoing), UNSENT)
     // What was said as an answer can have failed as a new thread too.
     outgoing.recording?.let { manager.cancel(it.name, UNSENT) }
   }
-
-  /** The request is answered or closed, so an answer that failed does not matter any more. */
-  fun clearUnsent(environmentId: String, threadId: String, requestId: String) =
-    manager.cancel("${tag(environmentId, threadId)}/$requestId", UNSENT)
 
   /** Silence would read as "nothing needs you". Each [reason] shows, one for each computer. */
   fun showStopped(reason: String) = showSilence(STOPPED, reason, R.string.follow_stopped, reason)
