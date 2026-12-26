@@ -55,6 +55,9 @@ internal class ThreadModel(
   /** Why the environment did not take the last message. It stays until the user sends another. */
   @Volatile private var refusal: String? = null
 
+  /** What starts the alerts about the reply, once it has arrived. */
+  @Volatile private var followReply: (() -> Unit)? = null
+
   private val notice = UnsentNotice(application, unsent?.let(Outgoing::Message))
 
   init {
@@ -80,6 +83,11 @@ internal class ThreadModel(
   }
 
   fun onRead() = notice.onRead()
+
+  /** The agent can have ended before the user allowed the alerts, so they must know the reply. */
+  fun follow() {
+    followReply?.invoke()
+  }
 
   /** Another screen has sent or deleted it, and what is said of it here is no longer true. */
   private fun forgetUnsent() {
@@ -185,7 +193,10 @@ internal class ThreadModel(
         replyTo?.with(message.command)?.save(message.recording)
         val sequence = message.send(client)
         discard(message.recording)
-        FollowService.start(getApplication(), environmentId, threadId, sequence)
+        followReply = {
+          FollowService.start(getApplication(), environmentId, threadId, sequence)
+        }
+        follow()
         ThreadState.Sent
       } catch (error: AnsweredException) {
         // The environment can repeat its answer to the same message for good.

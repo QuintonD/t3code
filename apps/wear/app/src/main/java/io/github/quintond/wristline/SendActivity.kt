@@ -47,7 +47,7 @@ class SendActivity : ComponentActivity() {
     viewModelFactory { initializer { SendModel.of(application, recording) } }
   }
 
-  private val question = NotifyQuestion(this) { model.state == SendState.Started }
+  private val question = NotifyQuestion(this) { model.follow() }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -56,6 +56,7 @@ class SendActivity : ComponentActivity() {
       WristlineTheme {
         SendScreen(
           model,
+          question,
           onDone = ::finish,
           onPair = {
             model.onRead()
@@ -131,6 +132,7 @@ class SendActivity : ComponentActivity() {
 @Composable
 private fun SendScreen(
   model: SendModel,
+  question: NotifyQuestion,
   onDone: () -> Unit,
   onPair: () -> Unit,
   onReply: (ReplyTo) -> Unit
@@ -166,7 +168,9 @@ private fun SendScreen(
       Detail(stringResource(R.string.start_over_warning))
       FilledTonalButton(onClick = model::startOver) { Text(stringResource(R.string.start_over)) }
     }
-    SendState.Started -> Done(R.string.send_started, model.recording, onDone) { FollowButton() }
+    SendState.Started -> Done(R.string.send_started, model.recording, onDone) {
+      FollowButton(question)
+    }
     SendState.Elsewhere -> Notice(R.string.send_elsewhere, R.string.done, onDone)
     SendState.Gone -> Done(R.string.send_gone, model.recording, onDone)
   }

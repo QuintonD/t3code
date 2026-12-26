@@ -52,7 +52,7 @@ class ThreadActivity : ComponentActivity() {
     }
   }
 
-  private val question = NotifyQuestion(this) { model.state == ThreadState.Sent }
+  private val question = NotifyQuestion(this) { model.follow() }
 
   private var isNew = false
 
@@ -64,16 +64,20 @@ class ThreadActivity : ComponentActivity() {
     setContent {
       if (model.state == ThreadState.Sending) LaunchedEffect(Unit) { question.ask() }
       WristlineTheme {
-        ThreadScreen(
-          model,
-          subject,
-          onAsk = {
-            model.onRead()
-            startActivity(AskActivity.intent(this, waitingFor(it), it.requestId))
-          },
-          onSay = ::listen,
-          onDone = ::finish
-        )
+        if (model.state == ThreadState.Sent) {
+          Sent(question, onDone = ::finish)
+        } else {
+          ThreadScreen(
+            model,
+            subject,
+            onAsk = {
+              model.onRead()
+              startActivity(AskActivity.intent(this, waitingFor(it), it.requestId))
+            },
+            onSay = ::listen,
+            onDone = ::finish
+          )
+        }
       }
     }
     if (savedInstanceState == null && wasAskedToListen()) listen()
@@ -207,13 +211,17 @@ private fun ThreadScreen(
     }
     is ThreadState.Unsure -> Notice(state.problem, R.string.try_again) { model.send(state) }
     ThreadState.Gone -> Notice(R.string.send_gone, R.string.done, onDone)
-    ThreadState.Sent -> ScrollingColumn {
-      Announced(stringResource(R.string.sent))
-      Button(onClick = onDone) { Text(stringResource(R.string.done)) }
-      FollowButton()
-    }
+    // Shown by Sent, which needs the question about alerts and nothing of the thread.
+    ThreadState.Sent -> Unit
     is ThreadState.Open -> OpenThread(subject, state, onAsk, onSay)
   }
+}
+
+@Composable
+private fun Sent(question: NotifyQuestion, onDone: () -> Unit) = ScrollingColumn {
+  Announced(stringResource(R.string.sent))
+  Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+  FollowButton(question)
 }
 
 @Composable

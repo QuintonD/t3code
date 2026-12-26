@@ -26,6 +26,7 @@ import androidx.wear.compose.material3.Text
 
 class MainActivity : ComponentActivity() {
   private val model by viewModels<HomeModel>()
+  private val question = NotifyQuestion(this) { FollowService.start(this) }
 
   /** An always-on display can keep this screen started for hours after the user looked away. */
   private val display = object : BroadcastReceiver() {
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
     UnderWay(this).tellCutOff()
     setContent {
       WristlineTheme {
-        HomeScreen(model, ::startActivity)
+        HomeScreen(model, question, ::startActivity)
       }
     }
   }
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
 
 /** Tight, so that the smallest round screen shows that a second thread waits. */
 @Composable
-private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
+private fun HomeScreen(model: HomeModel, question: NotifyQuestion, onOpen: (Intent) -> Unit) {
   val context = LocalContext.current
   val sending = SendModel.sending
   // One that has arrived is gone, and one that has not can be sent again.
@@ -89,7 +90,7 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
         onOpen(ThreadActivity.intent(context, working))
       }
     }
-    if (model.isActive || FollowService.isRunning) FollowButton()
+    if (model.isActive || FollowService.isRunning) FollowButton(question)
     Button(onClick = { onOpen(Intent(context, DictateActivity::class.java)) }) {
       Text(stringResource(R.string.dictate))
     }

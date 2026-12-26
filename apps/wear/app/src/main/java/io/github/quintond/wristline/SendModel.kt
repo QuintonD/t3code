@@ -70,6 +70,9 @@ internal class SendModel private constructor(application: Application, val recor
   private val saved = startOf(recording)
   private var replyTo: ReplyTo? = null
 
+  /** What starts the alerts about the thread, once there is one. */
+  @Volatile private var followThread: (() -> Unit)? = null
+
   /** The user knows that the reply may have arrived. */
   private var isWarned = false
   private val notice = UnsentNotice(application, Outgoing.of(recording))
@@ -93,6 +96,11 @@ internal class SendModel private constructor(application: Application, val recor
   }
 
   fun onRead() = notice.onRead()
+
+  /** Its agent can have ended before the user allowed the alerts, so they must know the thread. */
+  fun follow() {
+    followThread?.invoke()
+  }
 
   private fun problemOf(state: SendState): String? {
     val app = getApplication<Application>()
@@ -238,7 +246,10 @@ internal class SendModel private constructor(application: Application, val recor
       val start = ThreadStart.load(saved)
       try {
         val threadId = start.send(pairings.client(start.environmentId)) { recording.delete() }
-        FollowService.start(getApplication(), start.environmentId, threadId)
+        // Not the start itself, which holds what the user said.
+        val environmentId = start.environmentId
+        followThread = { FollowService.start(getApplication(), environmentId, threadId) }
+        follow()
         SendState.Started
       } catch (error: AnsweredException) {
         SendState.Unsure(R.string.send_answered, error.message)
