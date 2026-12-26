@@ -3,6 +3,7 @@ package io.github.quintond.wristline
 import android.content.Context
 import androidx.core.content.edit
 import java.io.File
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -42,8 +43,16 @@ internal class UnderWay(private val context: Context) {
     }
   }
 
-  private fun cutOff() =
-    (kept.all - begun.keys).mapValues { (_, saved) -> outgoingOf(JSONObject(saved as String)) }
+  private fun cutOff() = buildMap {
+    for ((mark, saved) in kept.all - begun.keys) {
+      try {
+        put(mark, outgoingOf(JSONObject(saved as String)))
+      } catch (_: JSONException) {
+        // Left there, one of another version of this app would end every start of it.
+        kept.edit { remove(mark) }
+      }
+    }
+  }
 
   private fun Outgoing.toJson() = when (this) {
     is Outgoing.Message -> JSONObject().put(RECORDING, recording.path)
