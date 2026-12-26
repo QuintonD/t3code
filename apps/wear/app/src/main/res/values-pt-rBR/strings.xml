@@ -135,6 +135,9 @@
   <string name="approval_unreadable">Este relógio não consegue mostrar tudo. Abra a thread no T3 Code para aprovar.</string>
   <string name="approval_elsewhere">Abra a thread no T3 Code para responder.</string>
   <string name="approval_closed">A solicitação não está mais aberta. Ela foi respondida ou fechada.</string>
+  <string name="approved_already">Já foi aprovado</string>
+  <string name="declined_already">Já foi recusado</string>
+  <string name="answered_already">Já foi respondido</string>
   <string name="approved_before">Já foi aprovado. A recusa chegou tarde demais.</string>
   <string name="declined_before">Já foi recusado. A aprovação chegou tarde demais.</string>
   <string name="answered_before">Já foi respondido. Esta resposta chegou tarde demais.</string>

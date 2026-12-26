@@ -137,6 +137,9 @@
   <string name="approval_unreadable">Ten zegarek nie może pokazać całości. Aby zatwierdzić, otwórz wątek w T3 Code.</string>
   <string name="approval_elsewhere">Aby odpowiedzieć, otwórz wątek w T3 Code.</string>
   <string name="approval_closed">Ta prośba nie jest już otwarta. Udzielono odpowiedzi lub ją zamknięto.</string>
+  <string name="approved_already">Już zatwierdzono</string>
+  <string name="declined_already">Już odrzucono</string>
+  <string name="answered_already">Już odpowiedziano</string>
   <string name="approved_before">Już zatwierdzono. Odrzucenie przyszło za późno.</string>
   <string name="declined_before">Już odrzucono. Zatwierdzenie przyszło za późno.</string>
   <string name="answered_before">Już odpowiedziano. Ta odpowiedź przyszła za późno.</string>

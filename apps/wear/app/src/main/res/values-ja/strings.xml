@@ -134,6 +134,9 @@
   <string name="approval_unreadable">このウォッチではすべてを表示できません。承認するには T3 Code でスレッドを開いてください。</string>
   <string name="approval_elsewhere">回答するには T3 Code でスレッドを開いてください。</string>
   <string name="approval_closed">このリクエストはもう開いていません。回答されたか、閉じられました。</string>
+  <string name="approved_already">すでに承認されています</string>
+  <string name="declined_already">すでに拒否されています</string>
+  <string name="answered_already">すでに回答されています</string>
   <string name="approved_before">すでに承認されています。拒否は間に合いませんでした。</string>
   <string name="declined_before">すでに拒否されています。承認は間に合いませんでした。</string>
   <string name="answered_before">すでに回答されています。この回答は間に合いませんでした。</string>

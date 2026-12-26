@@ -135,6 +135,9 @@
   <string name="approval_unreadable">Cette montre ne peut pas tout afficher. Ouvrez le fil dans T3 Code pour approuver.</string>
   <string name="approval_elsewhere">Ouvrez le fil dans T3 Code pour répondre.</string>
   <string name="approval_closed">Cette demande n’est plus ouverte. Elle a reçu une réponse ou a été fermée.</string>
+  <string name="approved_already">Déjà approuvé</string>
+  <string name="declined_already">Déjà refusé</string>
+  <string name="answered_already">Déjà répondu</string>
   <string name="approved_before">Déjà approuvé. Le refus est arrivé trop tard.</string>
   <string name="declined_before">Déjà refusé. L’approbation est arrivée trop tard.</string>
   <string name="answered_before">Déjà répondu. Cette réponse est arrivée trop tard.</string>

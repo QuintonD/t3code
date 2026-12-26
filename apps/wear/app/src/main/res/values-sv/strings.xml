@@ -135,6 +135,9 @@
   <string name="approval_unreadable">Klockan kan inte visa allt. Öppna tråden i T3 Code för att godkänna.</string>
   <string name="approval_elsewhere">Öppna tråden i T3 Code för att svara.</string>
   <string name="approval_closed">Begäran är inte längre öppen. Den har besvarats eller stängts.</string>
+  <string name="approved_already">Redan godkänt</string>
+  <string name="declined_already">Redan avböjt</string>
+  <string name="answered_already">Redan besvarad</string>
   <string name="approved_before">Redan godkänt. Ditt nej kom för sent.</string>
   <string name="declined_before">Redan avböjt. Godkännandet kom för sent.</string>
   <string name="answered_before">Redan besvarad. Det här svaret kom för sent.</string>

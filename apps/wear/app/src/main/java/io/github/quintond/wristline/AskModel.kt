@@ -263,7 +263,7 @@ internal class AskModel(
       when {
         ask != null -> AskState.Open(ask, refusal)
         // Whoever comes from the news that their answer may have arrived wants to know what counted.
-        given == null -> AskState.Closed(known?.done ?: R.string.approval_closed)
+        given == null -> AskState.Closed(known?.already ?: R.string.approval_closed)
         known == null -> AskState.Closed(R.string.approval_closed, requestId)
         else -> outcome(requestId, known, given)
       }

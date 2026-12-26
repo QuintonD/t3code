@@ -137,6 +137,9 @@
   <string name="approval_unreadable">Часы не могут показать всё. Чтобы одобрить, откройте тред в T3 Code.</string>
   <string name="approval_elsewhere">Чтобы ответить, откройте тред в T3 Code.</string>
   <string name="approval_closed">Этот запрос больше не открыт. На него ответили, или его закрыли.</string>
+  <string name="approved_already">Уже одобрено</string>
+  <string name="declined_already">Уже отклонено</string>
+  <string name="answered_already">Ответ уже дан</string>
   <string name="approved_before">Уже одобрено. Отказ пришёл слишком поздно.</string>
   <string name="declined_before">Уже отклонено. Одобрение пришло слишком поздно.</string>
   <string name="answered_before">Ответ уже дан. Этот пришёл слишком поздно.</string>

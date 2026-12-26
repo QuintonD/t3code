@@ -135,6 +135,9 @@
   <string name="approval_unreadable">Diese Uhr kann nicht alles anzeigen. Öffne den Thread in T3 Code, um zu genehmigen.</string>
   <string name="approval_elsewhere">Öffne den Thread in T3 Code, um zu antworten.</string>
   <string name="approval_closed">Nicht mehr offen. Die Anfrage wurde beantwortet oder geschlossen.</string>
+  <string name="approved_already">Schon genehmigt</string>
+  <string name="declined_already">Schon abgelehnt</string>
+  <string name="answered_already">Schon beantwortet</string>
   <string name="approved_before">Schon genehmigt. Das Ablehnen kam zu spät.</string>
   <string name="declined_before">Schon abgelehnt. Das Genehmigen kam zu spät.</string>
   <string name="answered_before">Schon beantwortet. Diese Antwort kam zu spät.</string>

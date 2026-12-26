@@ -134,6 +134,9 @@
   <string name="approval_unreadable">이 워치에 전부 표시할 수 없습니다. 승인하려면 T3 Code에서 스레드를 여세요.</string>
   <string name="approval_elsewhere">응답하려면 T3 Code에서 스레드를 여세요.</string>
   <string name="approval_closed">더 이상 열려 있지 않은 요청입니다. 이미 응답했거나 닫혔습니다.</string>
+  <string name="approved_already">이미 승인되었습니다</string>
+  <string name="declined_already">이미 거절되었습니다</string>
+  <string name="answered_already">이미 답변되었습니다</string>
   <string name="approved_before">이미 승인되었습니다. 거절이 너무 늦었습니다.</string>
   <string name="declined_before">이미 거절되었습니다. 승인이 너무 늦었습니다.</string>
   <string name="answered_before">이미 답변되었습니다. 이 답변은 너무 늦었습니다.</string>

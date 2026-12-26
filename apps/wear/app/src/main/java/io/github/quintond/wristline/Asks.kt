@@ -78,6 +78,15 @@ internal data class Verdict(val approves: Boolean?, val answers: Map<String, Str
       null -> R.string.answered
     }
 
+  /** What to say to someone who comes back to it. Another may have answered in their place. */
+  @get:StringRes
+  val already
+    get() = when (approves) {
+      true -> R.string.approved_already
+      false -> R.string.declined_already
+      null -> R.string.answered_already
+    }
+
   /** What to say to someone who has just answered something else. */
   @get:StringRes
   val instead

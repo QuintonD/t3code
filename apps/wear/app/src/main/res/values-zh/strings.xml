@@ -134,6 +134,9 @@
   <string name="approval_unreadable">这块手表无法显示全部内容。请在 T3 Code 中打开会话以批准。</string>
   <string name="approval_elsewhere">请在 T3 Code 中打开会话以回应。</string>
   <string name="approval_closed">该请求已不再开放。它已被回应或关闭。</string>
+  <string name="approved_already">之前已批准</string>
+  <string name="declined_already">之前已拒绝</string>
+  <string name="answered_already">之前已回答</string>
   <string name="approved_before">之前已批准。这次拒绝来得太晚。</string>
   <string name="declined_before">之前已拒绝。这次批准来得太晚。</string>
   <string name="answered_before">之前已回答。这次回答来得太晚。</string>
