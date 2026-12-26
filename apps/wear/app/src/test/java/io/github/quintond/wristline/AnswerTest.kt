@@ -28,6 +28,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val PROMPT = "pnpm db:migrate"
 private const val NAME = """{"id": "name", "question": "Which name?", "options": []}"""
@@ -35,6 +36,7 @@ private const val NAME = """{"id": "name", "question": "Which name?", "options":
 /** What may never go wrong: an approval that nobody gave, and words that are lost or sent twice. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AnswerTest {
   private val app = RuntimeEnvironment.getApplication()
   private val environment = FakeEnvironment(PROMPT)
