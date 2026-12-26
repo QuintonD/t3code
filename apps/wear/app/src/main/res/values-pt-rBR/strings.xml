@@ -42,6 +42,10 @@
   <string name="pair_version">Este app não é compatível com o T3 Code desse computador. Atualize os dois.</string>
   <string name="pair_one_hour">Esse código só mantém o login por uma hora. Crie um em “Compartilhamento e acesso” no T3 Code.</string>
   <string name="pair_not_allowed">Esse código não permite iniciar trabalho. Crie outro em “Compartilhamento e acesso” no T3 Code.</string>
+  <string name="remove_computer">Remover um computador</string>
+  <string name="remove_question">Remover %1$s deste relógio?</string>
+  <string name="remove_detail">Para encerrar também o login, revogue o Wristline em “Compartilhamento e acesso” no T3 Code.</string>
+  <string name="remove">Remover</string>
   <string name="send_reply">Enviar mensagem</string>
   <string name="send_answer">Enviar resposta</string>
   <string name="reply_unconfirmed">Ela pode ter chegado.</string>

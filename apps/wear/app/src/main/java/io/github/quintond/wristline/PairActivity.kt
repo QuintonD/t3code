@@ -149,6 +149,10 @@ internal class PairModel(application: Application, private val saved: SavedState
 
   private fun finish(address: HttpUrl, code: String, id: String): PairState {
     pairings.save(EnvironmentClient.pair(address, code, ProofKey.ofThisWatch(), id))
+    // Only one T3 Code answers at an address, so the one before was set up afresh or replaced.
+    pairings.all()
+      .filter { it.environmentId != id && it.address.origin() == address.origin() }
+      .forEach { removePairing(getApplication(), it) }
     return PairState.Paired(address.shown())
   }
 

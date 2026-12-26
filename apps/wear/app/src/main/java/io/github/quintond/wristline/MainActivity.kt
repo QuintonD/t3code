@@ -116,6 +116,11 @@ private fun HomeScreen(model: HomeModel, onOpen: (Intent) -> Unit) {
     FilledTonalButton(onClick = { onOpen(Intent(context, PairActivity::class.java)) }) {
       Text(stringResource(R.string.pair_a_computer), textAlign = TextAlign.Center)
     }
+    if (model.paired.isNotEmpty()) {
+      FilledTonalButton(onClick = { onOpen(Intent(context, RemoveActivity::class.java)) }) {
+        Text(stringResource(R.string.remove_computer), textAlign = TextAlign.Center)
+      }
+    }
   }
 }
 

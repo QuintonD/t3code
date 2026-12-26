@@ -42,6 +42,10 @@
   <string name="pair_version">Diese App passt nicht zu T3 Code auf diesem Computer. Aktualisiere beide.</string>
   <string name="pair_one_hour">Mit diesem Code bleibst du nur eine Stunde angemeldet. Erstelle einen unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
   <string name="pair_not_allowed">Mit diesem Code lässt sich keine Arbeit starten. Erstelle einen anderen unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
+  <string name="remove_computer">Computer entfernen</string>
+  <string name="remove_question">%1$s von dieser Uhr entfernen?</string>
+  <string name="remove_detail">Um auch die Anmeldung zu beenden, widerrufe Wristline unter „Freigabe &amp; Zugriff“ in T3 Code.</string>
+  <string name="remove">Entfernen</string>
   <string name="send_reply">Nachricht senden</string>
   <string name="send_answer">Antwort auf Frage senden</string>
   <string name="reply_unconfirmed">Sie ist vielleicht angekommen.</string>

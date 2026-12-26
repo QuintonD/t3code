@@ -42,6 +42,10 @@
   <string name="pair_version">Appen passar inte ihop med T3 Code på den datorn. Uppdatera båda.</string>
   <string name="pair_one_hour">Koden loggar bara in i en timme. Skapa en under ”Delning och åtkomst” i T3 Code.</string>
   <string name="pair_not_allowed">Koden kan inte starta arbete. Skapa en annan under ”Delning och åtkomst” i T3 Code.</string>
+  <string name="remove_computer">Ta bort en dator</string>
+  <string name="remove_question">Ta bort %1$s från klockan?</string>
+  <string name="remove_detail">Återkalla även Wristline under ”Delning och åtkomst” i T3 Code för att avsluta inloggningen.</string>
+  <string name="remove">Ta bort</string>
   <string name="send_reply">Skicka meddelande</string>
   <string name="send_answer">Skicka svar</string>
   <string name="reply_unconfirmed">Det kan ha kommit fram.</string>

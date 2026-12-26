@@ -209,6 +209,16 @@ internal class Notices(private val context: Context) {
     manager.cancel(tag(environmentId, threadId), WAITING)
   }
 
+  /** Everything about a computer that the user has removed, because none of it can be opened. */
+  fun clearAll(pairing: Pairing) {
+    val name = pairing.address.shown()
+    val reasons = setOf(name, context.getString(R.string.not_checked, name))
+    manager.activeNotifications.filter { notice ->
+      val tag = notice.tag.orEmpty()
+      tag in reasons || tag.startsWith("$name: ") || tag.startsWith(tag(pairing.environmentId, ""))
+    }.forEach { manager.cancel(it.tag, it.id) }
+  }
+
   fun clearEnded(environmentId: String, threadId: String) =
     manager.cancel(tag(environmentId, threadId), ENDED)
 

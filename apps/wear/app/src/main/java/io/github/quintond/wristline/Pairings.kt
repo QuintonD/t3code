@@ -26,9 +26,23 @@ internal class Pairings(private val file: File) {
 
   /** Replaces an earlier pairing with the same environment. */
   fun save(pairing: Pairing) = synchronized(Pairings) {
-    val others = all().filter { it.environmentId != pairing.environmentId }
+    write(all().filter { it.environmentId != pairing.environmentId } + pairing)
+  }
+
+  operator fun contains(environmentId: String) = all().any { it.environmentId == environmentId }
+
+  fun remove(environmentId: String) = synchronized(Pairings) {
+    write(all().filter { it.environmentId != environmentId })
+  }
+
+  /** A client that is still at work must not bring back what the user has removed. */
+  private fun renew(pairing: Pairing) = synchronized(Pairings) {
+    if (pairing.environmentId in this) save(pairing)
+  }
+
+  private fun write(all: List<Pairing>) {
     val saved = JSONObject()
-    for ((address, id, token) in others + pairing) {
+    for ((address, id, token) in all) {
       saved.put(id, JSONObject().put("address", "$address").put("token", token))
     }
     replaceFile(file, "$saved")
@@ -38,7 +52,7 @@ internal class Pairings(private val file: File) {
   fun client(environmentId: String): EnvironmentClient {
     val pairing = all().find { it.environmentId == environmentId }
       ?: throw RefusedException(Reason.SIGN_IN, "This watch is not paired with that environment.")
-    return EnvironmentClient(pairing, ProofKey.ofThisWatch(), ::save)
+    return EnvironmentClient(pairing, ProofKey.ofThisWatch(), ::renew)
   }
 
   private companion object

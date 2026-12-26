@@ -33,7 +33,7 @@ internal class HomeModel(application: Application) : AndroidViewModel(applicatio
   val working get() = paired.flatMap { answers[it.environmentId]?.working.orEmpty() }
 
   /** Whether an agent may need the user soon. */
-  val isActive get() = answers.values.any { it.isActive }
+  val isActive get() = paired.any { answers[it.environmentId]?.isActive == true }
 
   // These two are said, because silence would read as "nothing waits for you".
   val isAsking get() = paired.any { it.environmentId !in answers }

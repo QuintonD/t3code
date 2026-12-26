@@ -43,6 +43,10 @@
   <string name="pair_version">This app does not fit the T3 Code on that computer. Update both.</string>
   <string name="pair_one_hour">That code signs in for one hour only. Make one under Sharing &amp; access in T3 Code.</string>
   <string name="pair_not_allowed">That code cannot start work. Make another under Sharing &amp; access in T3 Code.</string>
+  <string name="remove_computer">Remove a computer</string>
+  <string name="remove_question">Remove %1$s from this watch?</string>
+  <string name="remove_detail">To end its sign-in too, revoke Wristline under Sharing &amp; access in T3 Code.</string>
+  <string name="remove">Remove</string>
   <string name="send_reply">Send reply</string>
   <string name="send_answer">Send answer</string>
   <string name="reply_unconfirmed">It may have arrived.</string>

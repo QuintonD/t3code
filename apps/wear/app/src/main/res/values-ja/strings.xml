@@ -42,6 +42,10 @@
   <string name="pair_version">このアプリは、そのコンピューターの T3 Code に対応していません。両方を更新してください。</string>
   <string name="pair_one_hour">このコードでは 1 時間しかサインインできません。T3 Code の「共有とアクセス」で作成してください。</string>
   <string name="pair_not_allowed">このコードでは作業を開始できません。T3 Code の「共有とアクセス」で別のコードを作成してください。</string>
+  <string name="remove_computer">コンピューターを削除</string>
+  <string name="remove_question">このウォッチから %1$s を削除しますか？</string>
+  <string name="remove_detail">サインインも終了するには、T3 Code の「共有とアクセス」で Wristline を取り消してください。</string>
+  <string name="remove">削除</string>
   <string name="send_reply">返信を送信</string>
   <string name="send_answer">回答を送信</string>
   <string name="reply_unconfirmed">届いている可能性があります。</string>

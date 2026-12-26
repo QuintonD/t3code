@@ -42,6 +42,10 @@
   <string name="pair_version">Это приложение не подходит к T3 Code на том компьютере. Обновите оба.</string>
   <string name="pair_one_hour">Этот код даёт вход только на час. Создайте код в разделе «Общий доступ» в T3 Code.</string>
   <string name="pair_not_allowed">С этим кодом нельзя запускать работу. Создайте другой в разделе «Общий доступ» в T3 Code.</string>
+  <string name="remove_computer">Убрать компьютер</string>
+  <string name="remove_question">Убрать %1$s с этих часов?</string>
+  <string name="remove_detail">Чтобы завершить и сеанс входа, отзовите Wristline в разделе «Общий доступ» в T3 Code.</string>
+  <string name="remove">Убрать</string>
   <string name="send_reply">Отправить сообщение</string>
   <string name="send_answer">Отправить ответ</string>
   <string name="reply_unconfirmed">Возможно, уже дошло.</string>

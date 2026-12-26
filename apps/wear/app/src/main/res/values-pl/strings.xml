@@ -42,6 +42,10 @@
   <string name="pair_version">Ta aplikacja nie pasuje do T3 Code na tym komputerze. Zaktualizuj obie.</string>
   <string name="pair_one_hour">Ten kod loguje tylko na godzinę. Utwórz kod w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
   <string name="pair_not_allowed">Ten kod nie pozwala rozpocząć pracy. Utwórz inny w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
+  <string name="remove_computer">Usuń komputer</string>
+  <string name="remove_question">Usunąć %1$s z tego zegarka?</string>
+  <string name="remove_detail">Aby zakończyć też sesję logowania, unieważnij Wristline w sekcji „Udostępnianie i dostęp” w T3 Code.</string>
+  <string name="remove">Usuń</string>
   <string name="send_reply">Wyślij wiadomość</string>
   <string name="send_answer">Wyślij odpowiedź</string>
   <string name="reply_unconfirmed">Mogła już dotrzeć.</string>

@@ -153,7 +153,7 @@ private fun SendScreen(
     }
     SendState.PickProject -> {
       val projects = (model.offer as? Offer.Ready)?.projects?.list.orEmpty()
-      Picker(R.string.project, projects, Project::title, model::choose)
+      Picker(R.string.project, projects, Project::title) { model.choose(it) }
     }
     SendState.Delete -> DeleteQuestion(model, onDone)
     is SendState.Working -> {
@@ -298,14 +298,20 @@ private fun Choice(label: Int, value: String, onClick: (() -> Unit)?) {
 }
 
 @Composable
-private fun <T : Any> Picker(title: Int, all: List<T>, name: (T) -> String, pick: (T) -> Unit) {
+internal fun <T : Any> Picker(
+  title: Int,
+  all: List<T>,
+  name: (T) -> String,
+  maxLines: Int = 2,
+  pick: (T) -> Unit
+) {
   val list = rememberTransformingLazyColumnState()
   ScreenScaffold(scrollState = list) { padding ->
     TransformingLazyColumn(Modifier.withoutHastyTaps(), state = list, contentPadding = padding) {
       item { Announced(stringResource(title)) }
       items(all) {
         FilledTonalButton(onClick = { pick(it) }, modifier = Modifier.fillMaxWidth()) {
-          Text(name(it), overflow = TextOverflow.Ellipsis, maxLines = 2)
+          Text(name(it), overflow = TextOverflow.Ellipsis, maxLines = maxLines)
         }
       }
     }

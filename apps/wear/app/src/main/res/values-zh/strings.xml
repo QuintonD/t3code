@@ -42,6 +42,10 @@
   <string name="pair_version">此应用与那台电脑上的 T3 Code 不兼容。请将两者都更新。</string>
   <string name="pair_one_hour">该配对码只能登录一小时。请在 T3 Code 的“共享与访问”中创建一个。</string>
   <string name="pair_not_allowed">该配对码无法启动工作。请在 T3 Code 的“共享与访问”中另行创建。</string>
+  <string name="remove_computer">移除电脑</string>
+  <string name="remove_question">从这块手表移除 %1$s？</string>
+  <string name="remove_detail">如需同时结束登录，请在 T3 Code 的“共享与访问”中撤销 Wristline 的授权。</string>
+  <string name="remove">移除</string>
   <string name="send_reply">发送回复</string>
   <string name="send_answer">发送回答</string>
   <string name="reply_unconfirmed">它可能已经送达。</string>

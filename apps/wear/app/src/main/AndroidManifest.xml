@@ -31,6 +31,8 @@
 
     <activity android:name=".PairActivity" />
 
+    <activity android:name=".RemoveActivity" />
+
     <activity android:name=".AskActivity" />
 
     <activity android:name=".SayActivity" />

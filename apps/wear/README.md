@@ -72,7 +72,8 @@ A code that cannot start work is refused too. If it leaves a **Wristline** entry
 **Sharing & access**, remove that.
 
 The sign-in can read and start work, and approve or answer what an agent asks. It ends when you
-remove it under **Sharing & access** in T3 Code, or after 30 days without use.
+revoke it under **Sharing & access** in T3 Code, or after 30 days without use. **Remove a computer**
+takes a computer off the watch, but leaves its entry there.
 
 ### A debug build, over adb
 

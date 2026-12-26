@@ -105,6 +105,7 @@ class FollowService : Service() {
       intent == null && !hasFollowed -> stopSelf(startId)
       intent?.action == STOP -> end()
       intent?.action == SEND -> hold(startId)
+      intent?.action == FORGET -> forget(intent.getStringExtra(ENVIRONMENT))
       else -> follow(
         intent?.getStringExtra(ENVIRONMENT),
         intent?.getStringExtra(THREAD),
@@ -179,6 +180,11 @@ class FollowService : Service() {
     notices.clearWaiting()
     isRunning = false
     hasFollowed = false
+  }
+
+  private fun forget(environmentId: String?) {
+    links.remove(environmentId)?.close()
+    if (links.isEmpty()) end() else check()
   }
 
   /** Ends the alerts, but not what is being sent. */
@@ -406,7 +412,7 @@ class FollowService : Service() {
         // A refusal does not go away by asking again.
         problem != null -> {
           end()
-          notices.showStopped("$name: ${getString(problem)}")
+          if (isPaired()) notices.showStopped("$name: ${getString(problem)}")
           if (links.isEmpty()) this@FollowService.end()
         }
         // Any other waits for the next check, or a computer that hangs up would be asked for ever.
@@ -539,13 +545,21 @@ class FollowService : Service() {
       for (ended in shell.ended(busy + expected)) {
         started -= ended.threadId
         val isNew = told.add("${ended.threadId}/${ended.runId}")
-        if (isNew || ended.threadId in busy) awake { notices.show(ended, wordsOf(ended)) }
+        if (isNew || ended.threadId in busy) awake { tell(ended) }
       }
       started -= works
       // What is shown of an earlier run is no longer true.
       for (threadId in works - busy) notices.clearEnded(environmentId, threadId)
       busy = works
     }
+
+    private fun tell(ended: Ended) {
+      val words = wordsOf(ended)
+      if (isPaired()) notices.show(ended, words)
+    }
+
+    /** The user can remove the computer at any moment, and then wants to hear no more of it. */
+    private fun isPaired() = environmentId in Pairings(this@FollowService)
 
     /** Returns nothing if the environment could not be asked. */
     private fun read(waiting: Waiting) = ask { client ->
@@ -569,6 +583,7 @@ class FollowService : Service() {
   companion object {
     internal const val STOP = "stop"
     private const val SEND = "send"
+    private const val FORGET = "forget"
     private const val FOLLOWED = "followed"
     private const val ENVIRONMENT = "environment"
     private const val THREAD = "thread"
@@ -631,6 +646,20 @@ class FollowService : Service() {
       } catch (_: IllegalStateException) {
         // The user left the app before the thread had started.
         if (!isRunning) Notices(context).showStopped(context.getString(R.string.follow_ended))
+      }
+    }
+
+    /** Before a lost sign-in there could be told as the end of the alerts. */
+    internal fun forget(context: Context, environmentId: String) {
+      if (!isRunning) return
+      try {
+        context.startService(
+          Intent(context, FollowService::class.java)
+            .setAction(FORGET)
+            .putExtra(ENVIRONMENT, environmentId)
+        )
+      } catch (_: IllegalStateException) {
+        // It has just ended by itself, and the user has left the app.
       }
     }
 
